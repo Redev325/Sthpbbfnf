@@ -71,6 +71,11 @@ jobs:
           cp -a "$GAME_ROOT/mods/data/bloodbath" _bloodbath-source-audit/mod-data-bloodbath
           test -s "$GAME_ROOT/mods/data/bloodbath/bloodbath-hard.json"
           cp -a "$GAME_ROOT/mods/shaders" _bloodbath-source-audit/mod-shaders
+          for source_dir in custom_events scripts events; do
+            if [ -d "$GAME_ROOT/mods/$source_dir" ]; then
+              cp -a "$GAME_ROOT/mods/$source_dir" "_bloodbath-source-audit/mod-$source_dir"
+            fi
+          done
           cp -a "$GAME_ROOT/mods/weeks/week-SPT.json" _bloodbath-source-audit/week-SPT.json
           echo "Collected original Bloodbath Lua, chart, and shader references."
       - name: Upload original Bloodbath effect references
