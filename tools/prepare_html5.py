@@ -4620,6 +4620,7 @@ def patch_south_runtime_shaders(engine: Path) -> None:
 
     shader_fields = """\t#if !flash
 \tvar southRuntimeShaderObjects:Map<String, FlxRuntimeShader> = new Map();
+\tvar southRuntimeShaderSources:Map<String, String> = new Map();
 \tvar southShaderUniformValues:Map<String, Float> = new Map();
 \tvar southShaderUniformTweens:Map<String, FlxTween> = new Map();
 \tvar southShaderFeatureFlags:Map<String, Bool> = new Map();
@@ -4646,11 +4647,37 @@ def patch_south_runtime_shaders(engine: Path) -> None:
         source = source.replace(field_marker, shader_fields + field_marker, 1)
 
     shader_methods = """\t#if !flash
+\tfunction registerSouthRuntimeShader(key:String, sourceName:String):Void
+\t{
+\t\tsouthRuntimeShaderSources.set(key, sourceName);
+\t}
+
 \tfunction loadSouthRuntimeShader(key:String, sourceName:String):FlxRuntimeShader
 \t{
+\t\tvar existing:FlxRuntimeShader = southRuntimeShaderObjects.get(key);
+\t\tif (existing != null) return existing;
+
 \t\tvar shader:FlxRuntimeShader = createRuntimeShader(sourceName);
-\t\tif (shader != null) southRuntimeShaderObjects.set(key, shader);
+\t\tif (shader != null)
+\t\t{
+\t\t\tsouthRuntimeShaderObjects.set(key, shader);
+\t\t\t// Apply the latest cached values only when this effect is first used.
+\t\t\tvar prefix:String = key + ".";
+\t\t\tfor (uniformKey in southShaderUniformValues.keys())
+\t\t\t{
+\t\t\t\tif (StringTools.startsWith(uniformKey, prefix))
+\t\t\t\t\tshader.setFloat(uniformKey.substr(prefix.length), southShaderUniformValues.get(uniformKey));
+\t\t\t}
+\t\t}
 \t\treturn shader;
+\t}
+
+\tfunction ensureSouthRuntimeShader(key:String):FlxRuntimeShader
+\t{
+\t\tvar existing:FlxRuntimeShader = southRuntimeShaderObjects.get(key);
+\t\tif (existing != null) return existing;
+\t\tif (!southRuntimeShaderSources.exists(key)) return null;
+\t\treturn loadSouthRuntimeShader(key, southRuntimeShaderSources.get(key));
 \t}
 
 \tfunction southShaderUniformValue(shaderKey:String, uniformName:String, fallback:Float):Float
@@ -4710,14 +4737,14 @@ def patch_south_runtime_shaders(engine: Path) -> None:
 
 \tfunction setSouthShaderUniform(shaderKey:String, uniformName:String, value:Float):Void
 \t{
+\t\tif (Math.isNaN(value)) return;
 \t\tvar shader:FlxRuntimeShader = southRuntimeShaderObjects.get(shaderKey);
-\t\tif (shader == null || Math.isNaN(value)) return;
 \t\tvar wasActive:Bool = southShaderPassActive(shaderKey);
 \t\tvar uniformKey:String = shaderKey + "." + uniformName;
 \t\tvar hadValue:Bool = southShaderUniformValues.exists(uniformKey);
 \t\tvar oldValue:Float = hadValue ? southShaderUniformValues.get(uniformKey) : value;
 \t\tsouthShaderUniformValues.set(uniformKey, value);
-\t\tshader.setFloat(uniformName, value);
+\t\tif (shader != null) shader.setFloat(uniformName, value);
 \t\tif ((!hadValue || Math.abs(oldValue - value) >= 0.000001)
 \t\t\t&& wasActive != southShaderPassActive(shaderKey))
 \t\t\trefreshSouthShaderFilters();
@@ -4726,8 +4753,7 @@ def patch_south_runtime_shaders(engine: Path) -> None:
 \tfunction tweenSouthShaderUniform(shaderKey:String, uniformName:String, target:Float, duration:Float):Void
 \t{
 \t\tif (Math.isNaN(target)) return;
-\t\tvar shader:FlxRuntimeShader = southRuntimeShaderObjects.get(shaderKey);
-\t\tif (shader == null) return;
+\t\tif (!southRuntimeShaderObjects.exists(shaderKey) && !southRuntimeShaderSources.exists(shaderKey)) return;
 \t\tvar uniformKey:String = shaderKey + "." + uniformName;
 \t\tvar current:Float = southShaderUniformValues.exists(uniformKey)
 \t\t\t? southShaderUniformValues.get(uniformKey) : target;
@@ -4782,7 +4808,7 @@ def patch_south_runtime_shaders(engine: Path) -> None:
 
 \tfunction appendSouthShaderFilter(filters:Array<BitmapFilter>, shaderKey:String):Void
 \t{
-\t\tvar shader:FlxRuntimeShader = southRuntimeShaderObjects.get(shaderKey);
+\t\tvar shader:FlxRuntimeShader = ensureSouthRuntimeShader(shaderKey);
 \t\tif (shader != null) filters.push(new ShaderFilter(shader));
 \t}
 
@@ -5053,7 +5079,7 @@ def patch_south_runtime_shaders(engine: Path) -> None:
 \t\t\t['NewGlitch2', 'NewGlitch2']
 \t\t];
 \t\tfor (definition in shaderDefinitions)
-\t\t\tloadSouthRuntimeShader(definition[0], definition[1]);
+\t\t\tregisterSouthRuntimeShader(definition[0], definition[1]);
 
 \t\tsetSouthShaderUniform('bloomEffect', 'effect', 0);
 \t\tsetSouthShaderUniform('bloomEffect', 'strength', 1);
