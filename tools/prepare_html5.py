@@ -1488,7 +1488,7 @@ def patch_south_stage(
 				southAnimatedObjects.set('vignetteHud', southVignetteHud);
 
 				var southWhite:BGSprite = new BGSprite('white', -1700, -500);
-				southWhite.cameras = [camHUD];
+				southWhite.cameras = [camGame];
 				southWhite.alpha = 0;
 				add(southWhite);
 				southAnimatedObjects.set('white', southWhite);
