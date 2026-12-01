@@ -5982,6 +5982,402 @@ def clear_red_vignette_at_segment_end(song: dict) -> int:
     return reset_count
 
 
+
+
+def patch_south_chart_effect_compatibility(engine: Path) -> None:
+    """Port the remaining chart-authored visual events to native HTML5 Haxe."""
+    play_file = engine / "source" / "PlayState.hx"
+    source = play_file.read_text(encoding="utf-8")
+
+    field_marker = "\tvar badAppleWhiteBg:FlxSprite;"
+    fields = field_marker + """
+#if !flash
+\tvar southTrailsEnabled:Bool = false;
+\tvar southTrailCounter:Int = 0;
+\tvar southMirrorDrugEnabled:Bool = false;
+\tvar southFlashZoomPositive:Bool = false;
+\tvar southFlashZoomOverlay:FlxSprite;
+\tvar southPropertyFlashOverlay:FlxSprite;
+\tvar southStrumBaseX:Array<Float> = [];
+
+\tfunction ensureSouthWhiteOverlay(existing:FlxSprite):FlxSprite
+\t{
+\t\tif (existing != null) return existing;
+\t\tvar overlay:FlxSprite = new FlxSprite(0, 0);
+\t\toverlay.makeGraphic(FlxG.width, FlxG.height, FlxColor.WHITE);
+\t\toverlay.scrollFactor.set(0, 0);
+\t\toverlay.cameras = [camHUD];
+\t\toverlay.alpha = 0;
+\t\tadd(overlay);
+\t\treturn overlay;
+\t}
+
+\tfunction ensureSouthStrumBasePositions():Void
+\t{
+\t\tif (southStrumBaseX.length >= 8 || opponentStrums == null || playerStrums == null) return;
+\t\tsouthStrumBaseX = [];
+\t\tfor (strum in opponentStrums.members)
+\t\t\tif (strum != null) southStrumBaseX.push(strum.x);
+\t\tfor (strum in playerStrums.members)
+\t\t\tif (strum != null) southStrumBaseX.push(strum.x);
+\t}
+
+\tfunction tweenSouthStrum(strum:StrumNote, targetX:Float, targetAngle:Float, targetAlpha:Float, duration:Float, ease:Float->Float):Void
+\t{
+\t\tif (strum == null) return;
+\t\tFlxTween.cancelTweensOf(strum);
+\t\tif (duration <= 0)
+\t\t{
+\t\t\tstrum.x = targetX;
+\t\t\tstrum.angle = targetAngle;
+\t\t\tstrum.alpha = targetAlpha;
+\t\t}
+\t\telse
+\t\t\tFlxTween.tween(strum, {x: targetX, angle: targetAngle, alpha: targetAlpha}, duration, {ease: ease});
+\t}
+
+\tfunction moveSouthPlayerStrums(toMiddle:Bool, opponentAlpha:Float):Void
+\t{
+\t\tif (playerStrums == null || opponentStrums == null) return;
+\t\tvar destinations:Array<Float> = toMiddle
+\t\t\t? [410, 522, 633, 745]
+\t\t\t: [740, 852, 963, 1075];
+\t\tvar rotation:Float = toMiddle ? 360 : -360;
+\t\tfor (i in 0...4)
+\t\t{
+\t\t\tif (i < playerStrums.members.length)
+\t\t\t\ttweenSouthStrum(playerStrums.members[i], destinations[i], rotation, 1, 0.6, FlxEase.quartInOut);
+\t\t\tif (i < opponentStrums.members.length)
+\t\t\t\ttweenSouthStrum(opponentStrums.members[i], opponentStrums.members[i].x, opponentStrums.members[i].angle, opponentAlpha, 0.4, FlxEase.linear);
+\t\t}
+\t}
+
+\tfunction playSouthStrumBump(intensity:Float):Void
+\t{
+\t\tif (Math.isNaN(intensity)) intensity = 1;
+\t\tensureSouthStrumBasePositions();
+\t\tif (southStrumBaseX.length < 8 || opponentStrums == null || playerStrums == null) return;
+\t\tvar duration:Float = Conductor.stepCrochet * 0.001 * 8;
+\t\tvar index:Int = 0;
+\t\tfor (group in [opponentStrums, playerStrums])
+\t\t{
+\t\t\tfor (i in 0...group.members.length)
+\t\t\t{
+\t\t\t\tvar strum:StrumNote = group.members[i];
+\t\t\t\tif (strum == null || index >= southStrumBaseX.length) { index++; continue; }
+\t\t\t\tvar side:Float = (index % 2 == 0) ? 20 : -20;
+\t\t\t\tvar rotation:Float = (index % 2 == 0) ? 40 : -40;
+\t\t\t\tstrum.x = southStrumBaseX[index] * intensity + side;
+\t\t\t\tstrum.angle = rotation * intensity;
+\t\t\t\tFlxTween.cancelTweensOf(strum);
+\t\t\t\tFlxTween.tween(strum, {x: southStrumBaseX[index], angle: 0}, duration, {ease: FlxEase.expoOut});
+\t\t\t\tindex++;
+\t\t\t}
+\t\t}
+\t}
+
+\tfunction spawnSouthTrailGhost(character:Character, direction:Int):Void
+\t{
+\t\tif (!southTrailsEnabled || character == null || character.frame == null || character.alpha <= 0.01) return;
+\t\tvar ghost:FlxSprite = new FlxSprite(character.x, character.y);
+\t\tghost.frames = character.frames;
+\t\tghost.frame = character.frame;
+\t\tghost.offset.set(character.offset.x, character.offset.y);
+\t\tghost.scale.set(character.scale.x, character.scale.y);
+\t\tghost.flipX = character.flipX;
+\t\tghost.flipY = character.flipY;
+\t\tghost.antialiasing = character.antialiasing;
+\t\tghost.color = character.color;
+\t\tghost.alpha = character.alpha * 0.72;
+\t\tghost.scrollFactor.set(character.scrollFactor.x, character.scrollFactor.y);
+\t\tghost.cameras = [camGame];
+
+\t\tvar characterGroup:Dynamic = null;
+\t\tif (character == boyfriend) characterGroup = boyfriendGroup;
+\t\telse if (character == gf) characterGroup = gfGroup;
+\t\telse characterGroup = dadGroup;
+\t\tvar drawIndex:Int = characterGroup == null ? -1 : members.indexOf(characterGroup);
+\t\tif (drawIndex >= 0) insert(drawIndex, ghost); else add(ghost);
+
+\t\tvar moveX:Float = 0;
+\t\tvar moveY:Float = 0;
+\t\tvar animationName:String = character.animation.curAnim == null ? "" : character.animation.curAnim.name.toLowerCase();
+\t\tif (animationName.indexOf("sing") >= 0)
+\t\t{
+\t\t\tswitch (direction)
+\t\t\t{
+\t\t\t\tcase 0: moveX = -75;
+\t\t\t\tcase 1: moveY = 75;
+\t\t\t\tcase 2: moveY = -75;
+\t\t\t\tcase 3: moveX = 75;
+\t\t\t}
+\t\t}
+\t\tvar ghostTag:Int = southTrailCounter++;
+\t\tFlxTween.tween(ghost, {alpha: 0, x: ghost.x + moveX, y: ghost.y + moveY}, 0.42, {
+\t\t\tease: FlxEase.sineOut,
+\t\t\tonComplete: function(_:FlxTween) {
+\t\t\t\tif (ghost != null) remove(ghost, true);
+\t\t\t}
+\t\t});
+\t}
+
+\tfunction setSouthStageAlpha(propertyPath:String, alphaValue:Float):Void
+\t{
+\t\tif (propertyPath == null || Math.isNaN(alphaValue)) return;
+\t\tvar pathParts:Array<String> = propertyPath.split(".");
+\t\tif (pathParts.length != 2 || pathParts[1].toLowerCase() != "alpha") return;
+\t\tvar key:String = pathParts[0].toLowerCase();
+\t\talphaValue = FlxMath.bound(alphaValue, 0, 1);
+\t\tvar target:FlxSprite = null;
+\t\tif (southAnimatedObjects != null && southAnimatedObjects.exists(key))
+\t\t\ttarget = southAnimatedObjects.get(key);
+\t\tswitch (key)
+\t\t{
+\t\t\tcase "craig" | "craig s": if (southCraigCharacter != null) target = southCraigCharacter;
+\t\t\tcase "cledy": if (southCledyCharacter != null) target = southCledyCharacter;
+\t\t\tcase "kyle1" | "kyle s": if (southKyleCharacter != null) target = southKyleCharacter;
+\t\t\tcase "kyle c": if (southKyleCCharacter != null) target = southKyleCCharacter;
+\t\t\tcase "flash1":
+\t\t\t\tsouthPropertyFlashOverlay = ensureSouthWhiteOverlay(southPropertyFlashOverlay);
+\t\t\t\tsouthPropertyFlashOverlay.alpha = alphaValue;
+\t\t\t\tsouthPropertyFlashOverlay.visible = alphaValue > 0.001;
+\t\t\t\treturn;
+\t\t\tcase "vignette":
+\t\t\t\tsetSouthShaderUniform("vig", "strength", alphaValue);
+\t\t\t\tsetSouthShaderUniform("vig", "size", alphaValue > 0 ? 2 : 0);
+\t\t\t\treturn;
+\t\t}
+\t\tif (target != null)
+\t\t{
+\t\t\ttarget.alpha = alphaValue;
+\t\t\ttarget.visible = alphaValue > 0.001;
+\t\t}
+\t}
+
+\tfunction handleSouthChartVisualEvent(eventName:String, value1:String, value2:String):Void
+\t{
+\t\tif (curStage != "south" || eventName == null) return;
+\t\tvar key:String = eventName.toLowerCase().trim();
+\t\tswitch (key)
+\t\t{
+\t\t\tcase "amovearrowstomiddle":
+\t\t\t\tvar moveValue:Float = value1 == null ? 1 : Std.parseFloat(value1);
+\t\t\t\tvar opponentAlpha:Float = value2 == null ? 0 : Std.parseFloat(value2);
+\t\t\t\tif (Math.isNaN(moveValue)) moveValue = 1;
+\t\t\t\tif (Math.isNaN(opponentAlpha)) opponentAlpha = 0;
+\t\t\t\tmoveSouthPlayerStrums(moveValue == 1, opponentAlpha == 1 ? 0 : (opponentAlpha == 2 ? 0.4 : 1));
+\t\t\tcase "cam toggle improv":
+\t\t\t\tvar mode:String = value1 == null ? "0" : value1.trim();
+\t\t\t\tvar duration:Float = value2 == null ? 0 : Std.parseFloat(value2);
+\t\t\t\tif (Math.isNaN(duration) || duration < 0) duration = 0;
+\t\t\t\tvar gameAlpha:Float = (mode == "1" || mode == "3") ? 0 : 1;
+\t\t\t\tvar hudAlpha:Float = (mode == "2" || mode == "3") ? 0 : 1;
+\t\t\t\tif (mode == "0" || mode == "1" || mode == "2" || mode == "3")
+\t\t\t\t{
+\t\t\t\t\tif (camGame != null)
+\t\t\t\t\t{
+\t\t\t\t\t\tFlxTween.cancelTweensOf(camGame, ["alpha"]);
+\t\t\t\t\t\tif (duration <= 0) camGame.alpha = gameAlpha;
+\t\t\t\t\t\telse FlxTween.tween(camGame, {alpha: gameAlpha}, duration, {ease: FlxEase.linear});
+\t\t\t\t\t}
+\t\t\t\t\tif (camHUD != null)
+\t\t\t\t\t{
+\t\t\t\t\t\tFlxTween.cancelTweensOf(camHUD, ["alpha"]);
+\t\t\t\t\t\tif (duration <= 0) camHUD.alpha = hudAlpha;
+\t\t\t\t\t\telse FlxTween.tween(camHUD, {alpha: hudAlpha}, duration, {ease: FlxEase.linear});
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\tcase "vcsportingbump":
+\t\t\t\tvar bumpIntensity:Float = value1 == null || value1.trim() == "" ? 1 : Std.parseFloat(value1);
+\t\t\t\tplaySouthStrumBump(bumpIntensity);
+\t\t\tcase "toggle trail" | "trail":
+\t\t\t\tif (value1 == null || value1.trim() == "") southTrailsEnabled = !southTrailsEnabled;
+\t\t\t\telse southTrailsEnabled = value1.trim() == "1" || value1.trim().toLowerCase() == "on" || value1.trim().toLowerCase() == "true";
+\t\t\tcase "mirrordrug":
+\t\t\t\tsouthMirrorDrugEnabled = value1 != null && value1.trim().toLowerCase() == "on";
+\t\t\t\tif (!southMirrorDrugEnabled)
+\t\t\t\t{
+\t\t\t\t\tfor (shaderKey in ["mirrorRepeat", "mirrorRepeathud"])
+\t\t\t\t\t{
+\t\t\t\t\t\tsetSouthShaderUniform(shaderKey, "angle", 0);
+\t\t\t\t\t\tsetSouthShaderUniform(shaderKey, "x", 0);
+\t\t\t\t\t\tsetSouthShaderUniform(shaderKey, "y", 0);
+\t\t\t\t\t\tsetSouthShaderUniform(shaderKey, "zoom", 1);
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\tcase "flashzoom":
+\t\t\t\tif (camGame != null && camHUD != null)
+\t\t\t\t{
+\t\t\t\t\tsouthFlashZoomPositive = !southFlashZoomPositive;
+\t\t\t\t\tvar angleTarget:Float = southFlashZoomPositive ? 20 : -20;
+\t\t\t\t\tcamGame.angle = angleTarget;
+\t\t\t\t\tcamHUD.angle = angleTarget;
+\t\t\t\t\tFlxTween.cancelTweensOf(camGame, ["angle"]);
+\t\t\t\t\tFlxTween.cancelTweensOf(camHUD, ["angle"]);
+\t\t\t\t\tFlxTween.tween(camGame, {angle: 0}, 0.5, {ease: FlxEase.circOut});
+\t\t\t\t\tFlxTween.tween(camHUD, {angle: 0}, 0.5, {ease: FlxEase.circOut});
+\t\t\t\t\tsouthFlashZoomOverlay = ensureSouthWhiteOverlay(southFlashZoomOverlay);
+\t\t\t\t\tFlxTween.cancelTweensOf(southFlashZoomOverlay);
+\t\t\t\t\tsouthFlashZoomOverlay.alpha = 0.2;
+\t\t\t\t\tsouthFlashZoomOverlay.visible = true;
+\t\t\t\t\tFlxTween.tween(southFlashZoomOverlay, {alpha: 0}, 0.5, {ease: FlxEase.linear});
+\t\t\t\t}
+\t\t\tcase "set property":
+\t\t\t\tif (value1 != null && value1.toLowerCase().trim() != "defaultcamzoom")
+\t\t\t\t{
+\t\t\t\t\tvar propertyAlpha:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (!Math.isNaN(propertyAlpha)) setSouthStageAlpha(value1, propertyAlpha);
+\t\t\t\t}
+\t\t}
+\t}
+#end
+"""
+    if "var southTrailsEnabled:Bool = false;" not in source:
+        if field_marker not in source:
+            raise RuntimeError("Could not find the PlayState field insertion point for chart visual effects.")
+        source = source.replace(field_marker, fields, 1)
+
+    method_marker = "\tfunction set_songSpeed(value:Float):Float"
+    if "function handleSouthChartVisualEvent(eventName:String, value1:String, value2:String):Void" not in source:
+        if method_marker not in source:
+            raise RuntimeError("Could not find a safe PlayState method insertion point for chart visual effects.")
+        source = source.replace(method_marker, "#if !flash\n" + """
+\tfunction updateSouthMirrorDrug():Void
+\t{
+\t\tif (curStage != "south" || !ClientPrefs.shaders) return;
+\t\tvar angleValue:Float = southMirrorDrugEnabled ? Math.sin(southShaderClock * 2.4) * 2.0 : 0;
+\t\tvar xValue:Float = southMirrorDrugEnabled ? Math.sin(southShaderClock * 3.1) * 0.025 : 0;
+\t\tvar yValue:Float = southMirrorDrugEnabled ? Math.cos(southShaderClock * 2.7) * 0.025 : 0;
+\t\tfor (shaderKey in ["mirrorRepeat", "mirrorRepeathud"])
+\t\t{
+\t\t\tsetSouthShaderUniform(shaderKey, "angle", angleValue);
+\t\t\tsetSouthShaderUniform(shaderKey, "x", xValue);
+\t\t\tsetSouthShaderUniform(shaderKey, "y", yValue);
+\t\t}
+\t}
+
+""" + "#end\n" + method_marker, 1)
+
+    # Hook the original mirror wobble's frame-updated uniforms into the existing
+    # optimized shader update loop. The two cameras retain their own mirror pass.
+    clock_line = "\t\tsouthShaderClock += elapsed;"
+    if "updateSouthMirrorDrug();" not in source:
+        if clock_line not in source:
+            raise RuntimeError("Could not find the South shader clock update point.")
+        source = source.replace(clock_line, clock_line + "\n\t\tupdateSouthMirrorDrug();", 1)
+
+    # Normalize the custom event names before Psych's case-sensitive switch.
+    normalize_marker = "\t\t\tcase 'play video': eventName = 'Play Video';"
+    normalize_addition = normalize_marker + """
+\t\t\tcase 'amovearrowstomiddle': eventName = 'aMoveArrowsToMiddle';
+\t\t\tcase 'cam toggle improv': eventName = 'Cam Toggle improv';
+\t\t\tcase 'toggle trail': eventName = 'Toggle Trail';
+\t\t\tcase 'mirrordrug': eventName = 'mirrordrug';
+\t\t\tcase 'flashzoom': eventName = 'flashzoom';
+\t\t\tcase 'vcsportingbump': eventName = 'vcsportingbump';
+\t\t\tcase 'acameraflashblack': eventName = 'aCameraFlashBlack';
+\t\t\tcase 'cameraflashblack': eventName = 'CameraFlashBlack';
+"""
+    if "case 'amovearrowstomiddle': eventName = 'aMoveArrowsToMiddle';" not in source:
+        if normalize_marker not in source:
+            raise RuntimeError("Could not find the triggerEventNote normalization insertion point.")
+        source = source.replace(normalize_marker, normalize_addition, 1)
+
+    # Dispatch the restored native HTML5 events without invoking desktop Lua.
+    event_marker = "\t\t\tcase 'Camera Follow Pos':"
+    event_code = """\t\t\tcase 'aMoveArrowsToMiddle' | 'Cam Toggle improv' | 'Toggle Trail' | 'Trail' |
+\t\t\t\t'mirrordrug' | 'flashzoom' | 'vcsportingbump':
+\t\t\t\t#if !flash
+\t\t\t\tif (curStage == 'south') handleSouthChartVisualEvent(eventName, value1, value2);
+\t\t\t\t#end
+
+\t\t\tcase 'Camera Follow Pos':"""
+    if "handleSouthChartVisualEvent(eventName, value1, value2);" not in source:
+        if event_marker not in source:
+            raise RuntimeError("Could not find the PlayState chart-event switch insertion point.")
+        source = source.replace(event_marker, event_code, 1)
+
+    # Recreate the original Flash.lua color selector and preserve full-viewport
+    # alignment through the existing camera-level flash helper.
+    flash_line = "\t\t\t\tvar flashColor:FlxColor = eventName.toLowerCase().trim() == 'flash red'\n\t\t\t\t\t? FlxColor.RED : FlxColor.WHITE;"
+    flash_replacement = """\t\t\t\tvar flashColor:FlxColor = eventName.toLowerCase().trim() == 'flash red'
+\t\t\t\t\t? FlxColor.RED : FlxColor.WHITE;
+\t\t\t\tif (eventName.toLowerCase().trim() == 'flash' && value2 != null)
+\t\t\t\t{
+\t\t\t\t\tswitch (Std.parseInt(value2))
+\t\t\t\t\t{
+\t\t\t\t\t\tcase 0: flashColor = FlxColor.BLACK;
+\t\t\t\t\t\tcase 1: flashColor = FlxColor.WHITE;
+\t\t\t\t\t\tcase 2: flashColor = FlxColor.RED;
+\t\t\t\t\t\tcase 3: flashColor = 0xFF00FF00;
+\t\t\t\t\t\tcase 4: flashColor = 0xFF0000FF;
+\t\t\t\t\t\tcase 5: flashColor = 0xFFCEC070;
+\t\t\t\t\t\tcase 6: flashColor = 0xFF0000FF;
+\t\t\t\t\t\tcase 7: flashColor = 0xFF8300FF;
+\t\t\t\t\t}
+\t\t\t\t}"""
+    if flash_line in source:
+        source = source.replace(flash_line, flash_replacement, 1)
+
+    # The chart's aCameraFlashBlack event was suppressed to avoid a stuck
+    # overlay; use a timed camera flash instead so it cannot persist.
+    black_comment = "\t\t\t\t// This desktop-only custom event is not included in the HTML5 export.\\n\t\t\t\t// Do not emulate it with a fully opaque overlay: that creates the late-song\\n\t\t\t\t// black blink immediately after the Bad Apple transition.\\n\t\t\t\tif (southBlackFlashOverlay != null)\\n\t\t\t\t{\\n\t\t\t\t\\tFlxTween.cancelTweensOf(southBlackFlashOverlay);\\n\t\t\t\t\\tsouthBlackFlashOverlay.alpha = 0;\\n\t\t\t\t}"
+    black_fix = "\t\t\t\t// Reproduce the Lua camera flash as a timed black camera effect.\\n\t\t\t\tflashSouthScreen(FlxColor.BLACK, blackFlashDuration);"
+    if black_comment in source:
+        source = source.replace(black_comment, black_fix, 1)
+
+    # Add the alpha-only native property support that is safe for the South
+    # stage's own sprite registry. The sanitizer whitelist is kept separately.
+    set_property_case = """\t\t\tcase 'Set Property':
+\t\t\t\tif (curStage == 'south' && camGame != null && value1 != null && value1.toLowerCase().trim() == 'defaultcamzoom')
+\t\t\t\t{
+\t\t\t\t\tvar propertyZoom:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (!Math.isNaN(propertyZoom) && propertyZoom > 0 && propertyZoom <= 4)
+\t\t\t\t\t{
+\t\t\t\t\t\tdefaultCamZoom = propertyZoom;
+\t\t\t\t\t\tif (southCameraZoomTween != null) { southCameraZoomTween.cancel(); southCameraZoomTween = null; }
+\t\t\t\t\t\tapplySouthCameraZoom(propertyZoom);
+\t\t\t\t\t}
+\t\t\t\t}"""
+    set_property_expanded = set_property_case + """
+\t\t\t\telse if (curStage == 'south' && value1 != null && value2 != null)
+\t\t\t\t{
+\t\t\t\t\tvar propertyValue:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (!Math.isNaN(propertyValue)) setSouthStageAlpha(value1, propertyValue);
+\t\t\t\t}"""
+    if set_property_case in source and "setSouthStageAlpha(value1, propertyValue);" not in source:
+        source = source.replace(set_property_case, set_property_expanded, 1)
+
+    # Restore note-triggered trails. They use the currently-rendered character
+    # frame and expire quickly, avoiding permanent duplicated character actors.
+    good_marker = "\tfunction goodNoteHit(note:Note):Void\n\t{"
+    good_code = good_marker + """
+\t\t#if !flash
+\t\tif (curStage == 'south' && note != null && !note.isSustainNote && southTrailsEnabled)
+\t\t\tspawnSouthTrailGhost(boyfriend, Std.int(Math.abs(note.noteData)));
+\t\t#end"""
+    if "spawnSouthTrailGhost(boyfriend, Std.int(Math.abs(note.noteData)));" not in source:
+        if good_marker not in source:
+            raise RuntimeError("Could not find goodNoteHit() for South trail rendering.")
+        source = source.replace(good_marker, good_code, 1)
+
+    opponent_marker = "\tfunction opponentNoteHit(note:Note):Void\n\t{"
+    opponent_code = opponent_marker + """
+\t\t#if !flash
+\t\tif (curStage == 'south' && note != null && !note.isSustainNote && southTrailsEnabled)
+\t\t{
+\t\t\tvar trailCharacter:Character = note.gfNote ? gf : dad;
+\t\t\tspawnSouthTrailGhost(trailCharacter, Std.int(Math.abs(note.noteData)));
+\t\t}
+\t\t#end"""
+    if "spawnSouthTrailGhost(trailCharacter, Std.int(Math.abs(note.noteData)));" not in source:
+        if opponent_marker not in source:
+            raise RuntimeError("Could not find opponentNoteHit() for South trail rendering.")
+        source = source.replace(opponent_marker, opponent_code, 1)
+
+    play_file.write_text(source, encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", required=True, type=Path)
@@ -6393,6 +6789,7 @@ def main() -> int:
     patch_note_types(engine)
     patch_south_stage(engine, image_report, icon_changes, character_names)
     patch_south_runtime_shaders(engine)
+    patch_south_chart_effect_compatibility(engine)
     patch_change_character_visibility(engine)
     patch_south_stage_fades(engine)
     patch_south_cinematic_bars(engine)
