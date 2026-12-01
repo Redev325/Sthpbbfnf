@@ -5790,7 +5790,7 @@ def main() -> int:
     )
     lua_triggered_events: set[str] = set()
     lua_trigger_pattern = re.compile(
-        r"""triggerEvent\\s*\\(\\s*['"]([^'"]+)['"]""",
+        r"""triggerEvent\s*\(\s*['"]([^'"]+)['"]""",
         re.IGNORECASE,
     )
     for lua_script in lua_script_files:
