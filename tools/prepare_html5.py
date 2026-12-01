@@ -4488,12 +4488,12 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
     shader_names: set[str] = set()
     lua_files = sorted(lua_directory.rglob("*.lua"), key=lambda path: path.as_posix().lower())
     shader_call = re.compile(
-        r"""(?:createRuntimeShader|initLuaShader)\\s*\\(?\\s*['"]([^'"]+)['"]""",
+        r"""(?:createRuntimeShader|initLuaShader)\s*\(?\s*['"]([^'"]+)['"]""",
         re.IGNORECASE,
     )
     for lua_file in lua_files:
         lua_text = lua_file.read_text(encoding="utf-8", errors="replace")
-        shader_names.update(name.strip().replace("\\\\", "/") for name in shader_call.findall(lua_text) if name.strip())
+        shader_names.update(name.strip().replace("\\", "/") for name in shader_call.findall(lua_text) if name.strip())
 
     if not shader_names:
         raise RuntimeError("No runtime shader names were found in the Bloodbath Lua scripts.")
