@@ -59,33 +59,6 @@ jobs:
           unzip -q "$RUNNER_TEMP/release/fnf.bloodbath.RTX.fix.zip" \
             -d "$RUNNER_TEMP/game-package"
 
-      - name: Collect original Bloodbath effect references
-        run: |
-          set -euo pipefail
-          GAME_ROOT="$(find "$RUNNER_TEMP/game-package" -path '*/mods/weeks/week-SPT.json' -print -quit | sed 's|/mods/weeks/week-SPT.json$||')"
-          if [ -z "$GAME_ROOT" ]; then
-            echo "Could not locate the extracted Bloodbath game root." >&2
-            exit 1
-          fi
-          mkdir -p _bloodbath-source-audit
-          cp -a "$GAME_ROOT/mods/data/bloodbath" _bloodbath-source-audit/mod-data-bloodbath
-          test -s "$GAME_ROOT/mods/data/bloodbath/bloodbath-hard.json"
-          cp -a "$GAME_ROOT/mods/shaders" _bloodbath-source-audit/mod-shaders
-          for source_dir in custom_events scripts events; do
-            if [ -d "$GAME_ROOT/mods/$source_dir" ]; then
-              cp -a "$GAME_ROOT/mods/$source_dir" "_bloodbath-source-audit/mod-$source_dir"
-            fi
-          done
-          cp -a "$GAME_ROOT/mods/weeks/week-SPT.json" _bloodbath-source-audit/week-SPT.json
-          echo "Collected original Bloodbath Lua, chart, and shader references."
-      - name: Upload original Bloodbath effect references
-        uses: actions/upload-artifact@v4
-        with:
-          name: bloodbath-source-audit
-          path: _bloodbath-source-audit/
-          if-no-files-found: error
-          retention-days: 2
-
       - name: Embed the Bloodbath mod and prepare HTML5 compatibility
         run: |
           python3 -m py_compile tools/prepare_html5.py tools/sanitize_chart.py tools/patch_flxgame.py tools/patch_html5_diagnostics.py
