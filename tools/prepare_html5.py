@@ -6332,24 +6332,24 @@ def patch_south_chart_effect_compatibility(engine: Path) -> None:
     property_end = source.find("\n\t\t\tcase 'acamera_target':", property_start)
     if property_start >= 0 and property_end > property_start:
         property_case = """\t\t\tcase 'Set Property':
-\\t\\t\\t\\tif (curStage == 'south' && value1 != null)
-\\t\\t\\t\\t{
-\\t\\t\\t\\t\\tif (value1.toLowerCase().trim() == 'defaultcamzoom')
-\\t\\t\\t\\t\\t{
-\\t\\t\\t\\t\\t\\tvar propertyZoom:Float = Std.parseFloat(value2);
-\\t\\t\\t\\t\\t\\tif (!Math.isNaN(propertyZoom) && propertyZoom > 0 && propertyZoom <= 4)
-\\t\\t\\t\\t\\t\\t{
-\\t\\t\\t\\t\\t\\t\\tdefaultCamZoom = propertyZoom;
-\\t\\t\\t\\t\\t\\t\\tif (southCameraZoomTween != null) { southCameraZoomTween.cancel(); southCameraZoomTween = null; }
-\\t\\t\\t\\t\\t\\t\\tapplySouthCameraZoom(propertyZoom);
-\\t\\t\\t\\t\\t\\t}
-\\t\\t\\t\\t\\t}
-\\t\\t\\t\\t\\telse
-\\t\\t\\t\\t\\t{
-\\t\\t\\t\\t\\t\\tvar propertyAlpha:Float = Std.parseFloat(value2);
-\\t\\t\\t\\t\\t\\tif (!Math.isNaN(propertyAlpha)) setSouthStageAlpha(value1, propertyAlpha);
-\\t\\t\\t\\t\\t}
-\\t\\t\\t\\t}
+\t\t\t\tif (curStage == 'south' && value1 != null)
+\t\t\t\t{
+\t\t\t\t\tif (value1.toLowerCase().trim() == 'defaultcamzoom')
+\t\t\t\t\t{
+\t\t\t\t\t\tvar propertyZoom:Float = Std.parseFloat(value2);
+\t\t\t\t\t\tif (!Math.isNaN(propertyZoom) && propertyZoom > 0 && propertyZoom <= 4)
+\t\t\t\t\t\t{
+\t\t\t\t\t\t\tdefaultCamZoom = propertyZoom;
+\t\t\t\t\t\t\tif (southCameraZoomTween != null) { southCameraZoomTween.cancel(); southCameraZoomTween = null; }
+\t\t\t\t\t\t\tapplySouthCameraZoom(propertyZoom);
+\t\t\t\t\t\t}
+\t\t\t\t\t}
+\t\t\t\t\telse
+\t\t\t\t\t{
+\t\t\t\t\t\tvar propertyAlpha:Float = Std.parseFloat(value2);
+\t\t\t\t\t\tif (!Math.isNaN(propertyAlpha)) setSouthStageAlpha(value1, propertyAlpha);
+\t\t\t\t\t}
+\t\t\t\t}
 """
         source = source[:property_start] + property_case + source[property_end:]
 
