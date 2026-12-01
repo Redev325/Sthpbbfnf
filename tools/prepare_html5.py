@@ -6133,10 +6133,10 @@ def patch_south_chart_effect_compatibility(engine: Path) -> None:
 \t\t\ttarget = southAnimatedObjects.get(key);
 \t\tswitch (key)
 \t\t{
-\t\t\tcase "craig" | "craig s": if (southCraigCharacter != null) target = southCraigCharacter;
-\t\t\tcase "cledy": if (southCledyCharacter != null) target = southCledyCharacter;
-\t\t\tcase "kyle1" | "kyle s": if (southKyleCharacter != null) target = southKyleCharacter;
-\t\t\tcase "kyle c": if (southKyleCCharacter != null) target = southKyleCCharacter;
+\t\t\tcase "craig" | "craig s": if (target == null && southCraigCharacter != null) target = southCraigCharacter;
+\t\t\tcase "cledy": if (target == null && southCledyCharacter != null) target = southCledyCharacter;
+\t\t\tcase "kyle1" | "kyle s": if (target == null && southKyleCharacter != null) target = southKyleCharacter;
+\t\t\tcase "kyle c": if (target == null && southKyleCCharacter != null) target = southKyleCCharacter;
 \t\t\tcase "flash1":
 \t\t\t\tsouthPropertyFlashOverlay = ensureSouthWhiteOverlay(southPropertyFlashOverlay);
 \t\t\t\tsouthPropertyFlashOverlay.alpha = alphaValue;
@@ -6326,27 +6326,44 @@ def patch_south_chart_effect_compatibility(engine: Path) -> None:
     if black_comment in source:
         source = source.replace(black_comment, black_fix, 1)
 
-    # Add the alpha-only native property support that is safe for the South
-    # stage's own sprite registry. The sanitizer whitelist is kept separately.
-    set_property_case = """\t\t\tcase 'Set Property':
-\t\t\t\tif (curStage == 'south' && camGame != null && value1 != null && value1.toLowerCase().trim() == 'defaultcamzoom')
-\t\t\t\t{
-\t\t\t\t\tvar propertyZoom:Float = Std.parseFloat(value2);
-\t\t\t\t\tif (!Math.isNaN(propertyZoom) && propertyZoom > 0 && propertyZoom <= 4)
-\t\t\t\t\t{
-\t\t\t\t\t\tdefaultCamZoom = propertyZoom;
-\t\t\t\t\t\tif (southCameraZoomTween != null) { southCameraZoomTween.cancel(); southCameraZoomTween = null; }
-\t\t\t\t\t\tapplySouthCameraZoom(propertyZoom);
-\t\t\t\t\t}
-\t\t\t\t}"""
-    set_property_expanded = set_property_case + """
-\t\t\t\telse if (curStage == 'south' && value1 != null && value2 != null)
-\t\t\t\t{
-\t\t\t\t\tvar propertyValue:Float = Std.parseFloat(value2);
-\t\t\t\t\tif (!Math.isNaN(propertyValue)) setSouthStageAlpha(value1, propertyValue);
-\t\t\t\t}"""
-    if set_property_case in source and "setSouthStageAlpha(value1, propertyValue);" not in source:
-        source = source.replace(set_property_case, set_property_expanded, 1)
+    # Restore the chart's safe alpha-only properties. Resolve stage actors first,
+    # then the named native PlayState character helpers.
+    property_start = source.find("\\t\\t\\tcase 'Set Property':")
+    property_end = source.find("\\n\\t\\t\\tcase 'acamera_target':", property_start)
+    if property_start >= 0 and property_end > property_start:
+        property_case = """\\t\\t\\tcase 'Set Property':
+\\t\\t\\t\\tif (curStage == 'south' && value1 != null)
+\\t\\t\\t\\t{
+\\t\\t\\t\\t\\tif (value1.toLowerCase().trim() == 'defaultcamzoom')
+\\t\\t\\t\\t\\t{
+\\t\\t\\t\\t\\t\\tvar propertyZoom:Float = Std.parseFloat(value2);
+\\t\\t\\t\\t\\t\\tif (!Math.isNaN(propertyZoom) && propertyZoom > 0 && propertyZoom <= 4)
+\\t\\t\\t\\t\\t\\t{
+\\t\\t\\t\\t\\t\\t\\tdefaultCamZoom = propertyZoom;
+\\t\\t\\t\\t\\t\\t\\tif (southCameraZoomTween != null) { southCameraZoomTween.cancel(); southCameraZoomTween = null; }
+\\t\\t\\t\\t\\t\\t\\tapplySouthCameraZoom(propertyZoom);
+\\t\\t\\t\\t\\t\\t}
+\\t\\t\\t\\t\\t}
+\\t\\t\\t\\t\\telse
+\\t\\t\\t\\t\\t{
+\\t\\t\\t\\t\\t\\tvar propertyAlpha:Float = Std.parseFloat(value2);
+\\t\\t\\t\\t\\t\\tif (!Math.isNaN(propertyAlpha)) setSouthStageAlpha(value1, propertyAlpha);
+\\t\\t\\t\\t\\t}
+\\t\\t\\t\\t}
+"""
+        source = source[:property_start] + property_case + source[property_end:]
+
+    # Capture default strum X coordinates after Psych has created the receptors,
+    # before the early chart event moves the player lane toward the middle.
+    on_create_post_marker = "\\t\\tcallOnLuas('onCreatePost', []);"
+    if "ensureSouthStrumBasePositions();" not in source:
+        if on_create_post_marker not in source:
+            raise RuntimeError("Could not locate onCreatePost() for the initial receptor-position snapshot.")
+        source = source.replace(
+            on_create_post_marker,
+            "\\t\\t#if !flash\\n\\t\\tif (curStage == 'south') ensureSouthStrumBasePositions();\\n\\t\\t#end\\n" + on_create_post_marker,
+            1,
+        )
 
     # Restore note-triggered trails. They use the currently-rendered character
     # frame and expire quickly, avoiding permanent duplicated character actors.
