@@ -6328,10 +6328,10 @@ def patch_south_chart_effect_compatibility(engine: Path) -> None:
 
     # Restore the chart's safe alpha-only properties. Resolve stage actors first,
     # then the named native PlayState character helpers.
-    property_start = source.find("\\t\\t\\tcase 'Set Property':")
-    property_end = source.find("\\n\\t\\t\\tcase 'acamera_target':", property_start)
+    property_start = source.find("\t\t\tcase 'Set Property':")
+    property_end = source.find("\n\t\t\tcase 'acamera_target':", property_start)
     if property_start >= 0 and property_end > property_start:
-        property_case = """\\t\\t\\tcase 'Set Property':
+        property_case = """\t\t\tcase 'Set Property':
 \\t\\t\\t\\tif (curStage == 'south' && value1 != null)
 \\t\\t\\t\\t{
 \\t\\t\\t\\t\\tif (value1.toLowerCase().trim() == 'defaultcamzoom')
@@ -6355,13 +6355,13 @@ def patch_south_chart_effect_compatibility(engine: Path) -> None:
 
     # Capture default strum X coordinates after Psych has created the receptors,
     # before the early chart event moves the player lane toward the middle.
-    on_create_post_marker = "\\t\\tcallOnLuas('onCreatePost', []);"
+    on_create_post_marker = "\t\tcallOnLuas('onCreatePost', []);"
     if "ensureSouthStrumBasePositions();" not in source:
         if on_create_post_marker not in source:
             raise RuntimeError("Could not locate onCreatePost() for the initial receptor-position snapshot.")
         source = source.replace(
             on_create_post_marker,
-            "\\t\\t#if !flash\\n\\t\\tif (curStage == 'south') ensureSouthStrumBasePositions();\\n\\t\\t#end\\n" + on_create_post_marker,
+            "\t\t#if !flash\n\t\tif (curStage == 'south') ensureSouthStrumBasePositions();\n\t\t#end\n" + on_create_post_marker,
             1,
         )
 
