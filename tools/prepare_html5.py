@@ -4614,8 +4614,8 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
             # Use a fixed ten-step integer loop and retain AMT's variable count
             # through a uniform-dependent early exit.
             shader_text, dynamic_loop_fixes = re.subn(
-                r"for\\s*\\(\\s*float\\s+i\\s*=\\s*0\\.0\\s*;\\s*i\\s*<\\s*10\\.0\\s*\\*\\s*AMT\\s*;\\s*i\\s*\\+=\\s*1\\.0\\s*\\)\\s*\\{",
-                "for (int i = 0; i < 10; i++) {\\n        if (float(i) >= 10.0 * AMT) break;",
+                r"for\s*\(\s*float\s+i\s*=\s*0\.0\s*;\s*i\s*<\s*10\.0\s*\*\s*AMT\s*;\s*i\s*\+=\s*1\.0\s*\)\s*\{",
+                "for (int i = 0; i < 10; i++) {\n        if (float(i) >= 10.0 * AMT) break;",
                 shader_text,
                 count=1,
             )
