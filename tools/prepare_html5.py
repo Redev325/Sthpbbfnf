@@ -2243,29 +2243,57 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
 
 \t\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
-\t\tif (normalizedSpeaker == 'cartman' || normalizedSpeaker == 'kyle'
-\t\t\t|| normalizedSpeaker == 'kenny' || normalizedSpeaker == 'theraven')
-\t\t{
-\t\t\tvar portraitKey:String = normalizedSpeaker == 'theraven' ? 'THERAVEN' : normalizedSpeaker;
-\t\t\tsouthLyricsPortrait = new FlxSprite(54, FlxG.height - 145);
-\t\t\tsouthLyricsPortrait.loadGraphic(Paths.image('lyrics/' + portraitKey));
-\t\t\tsouthLyricsPortrait.setGraphicSize(104, 104);
-\t\t\tsouthLyricsPortrait.updateHitbox();
-\t\t\tsouthLyricsPortrait.scrollFactor.set(0, 0);
-\t\t\tsouthLyricsPortrait.cameras = [camHUD];
-\t\t\tadd(southLyricsPortrait);
-\t\t}
+\t\tvar normalizedLine:String = line.toLowerCase();
+\t\t// Keep Kyle's reply and the "shut up" exchange in the chalkboard scene,
+\t\t// positioned above Cartman instead of down beside the health bar.
+\t\tvar aboveCartman:Bool = normalizedSpeaker == 'kyle'
+\t\t\t|| normalizedSpeaker == 'cartman'
+\t\t\t|| normalizedLine.indexOf('shut up') >= 0;
 
-\t\tvar textX:Float = southLyricsPortrait == null ? 80 : 174;
-\t\tvar textWidth:Float = FlxG.width - textX - 58;
-\t\tsouthLyricsText = new FlxText(textX, FlxG.height - 124, textWidth, line, 24);
-\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE);
-\t\tsouthLyricsText.alignment = "center";
-\t\tsouthLyricsText.borderSize = 2;
-\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
-\t\tsouthLyricsText.scrollFactor.set(0, 0);
-\t\tsouthLyricsText.cameras = [camHUD];
-\t\tadd(southLyricsText);
+\t\tif (aboveCartman)
+\t\t{
+\t\t\tvar textWidth:Float = Math.min(500, FlxG.width * 0.72);
+\t\t\tvar textX:Float = FlxG.width * 0.54 - textWidth * 0.5;
+\t\t\tvar textY:Float = FlxG.height * 0.12;
+\t\t\tvar dialogueColor:FlxColor = normalizedSpeaker == 'kyle'
+\t\t\t\t? 0xFF4545F4
+\t\t\t\t: ((normalizedSpeaker == 'cartman' || normalizedLine.indexOf('shut up') >= 0)
+\t\t\t\t\t? 0xFFE73535 : FlxColor.WHITE);
+
+\t\t\tsouthLyricsText = new FlxText(textX, textY, textWidth, line, 24);
+\t\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 30, dialogueColor);
+\t\t\tsouthLyricsText.alignment = "center";
+\t\t\tsouthLyricsText.borderSize = 2;
+\t\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
+\t\t\tsouthLyricsText.scrollFactor.set(0, 0);
+\t\t\tsouthLyricsText.cameras = [camHUD];
+\t\t\tadd(southLyricsText);
+\t\t}
+\t\telse
+\t\t{
+\t\t\tif (normalizedSpeaker == 'kenny' || normalizedSpeaker == 'theraven')
+\t\t\t{
+\t\t\t\tvar portraitKey:String = normalizedSpeaker == 'theraven' ? 'THERAVEN' : normalizedSpeaker;
+\t\t\t\tsouthLyricsPortrait = new FlxSprite(54, FlxG.height - 145);
+\t\t\t\tsouthLyricsPortrait.loadGraphic(Paths.image('lyrics/' + portraitKey));
+\t\t\t\tsouthLyricsPortrait.setGraphicSize(104, 104);
+\t\t\t\tsouthLyricsPortrait.updateHitbox();
+\t\t\t\tsouthLyricsPortrait.scrollFactor.set(0, 0);
+\t\t\t\tsouthLyricsPortrait.cameras = [camHUD];
+\t\t\t\tadd(southLyricsPortrait);
+\t\t\t}
+
+\t\t\tvar textX:Float = southLyricsPortrait == null ? 80 : 174;
+\t\t\tvar textWidth:Float = FlxG.width - textX - 58;
+\t\t\tsouthLyricsText = new FlxText(textX, FlxG.height - 124, textWidth, line, 24);
+\t\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE);
+\t\t\tsouthLyricsText.alignment = "center";
+\t\t\tsouthLyricsText.borderSize = 2;
+\t\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
+\t\t\tsouthLyricsText.scrollFactor.set(0, 0);
+\t\t\tsouthLyricsText.cameras = [camHUD];
+\t\t\tadd(southLyricsText);
+\t\t}
 
 \t\tsouthLyricsTimer = new FlxTimer().start(1.15, function(_:FlxTimer)
 \t\t{
