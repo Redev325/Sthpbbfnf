@@ -5771,6 +5771,39 @@ def main() -> int:
     # Keep the downstream preparation pipeline's shared song reference intact.
     # Later stages read player1/player2/gfVersion and custom event metadata from it.
     song = hard_song
+
+    # Emit an auditable event inventory so browser-port handlers can be compared
+    # against the original chart and the release's Lua scripts.
+    chart_event_names: set[str] = set()
+    for event_group in song.get("events", []):
+        if not isinstance(event_group, list) or len(event_group) < 2:
+            continue
+        entries = event_group[1] if isinstance(event_group[1], list) else []
+        for event in entries:
+            if isinstance(event, list) and event:
+                event_name = str(event[0]).strip()
+                if event_name:
+                    chart_event_names.add(event_name)
+    lua_script_files = sorted(
+        (mod / "data" / "bloodbath").rglob("*.lua"),
+        key=lambda path: path.relative_to(mod).as_posix().lower(),
+    )
+    lua_triggered_events: set[str] = set()
+    lua_trigger_pattern = re.compile(
+        r"""triggerEvent\\s*\\(\\s*['"]([^'"]+)['"]""",
+        re.IGNORECASE,
+    )
+    for lua_script in lua_script_files:
+        lua_source = lua_script.read_text(encoding="utf-8", errors="replace")
+        lua_triggered_events.update(
+            name.strip() for name in lua_trigger_pattern.findall(lua_source) if name.strip()
+        )
+    print("Bloodbath chart event inventory: " + json.dumps(sorted(chart_event_names, key=str.lower)))
+    print("Bloodbath Lua scripts: " + json.dumps([
+        path.relative_to(mod).as_posix() for path in lua_script_files
+    ]))
+    print("Bloodbath Lua-triggered event inventory: " + json.dumps(sorted(lua_triggered_events, key=str.lower)))
+
     red_vignette_resets = clear_red_vignette_at_segment_end(song)
     if red_vignette_resets != 1:
         raise RuntimeError(
