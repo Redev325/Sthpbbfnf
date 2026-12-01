@@ -69,7 +69,7 @@ jobs:
           fi
           mkdir -p _bloodbath-source-audit
           cp -a "$GAME_ROOT/mods/data/bloodbath" _bloodbath-source-audit/mod-data-bloodbath
-          cp -a "$GAME_ROOT/assets/data/bloodbath" _bloodbath-source-audit/chart-data-bloodbath
+          test -s "$GAME_ROOT/mods/data/bloodbath/bloodbath-hard.json"
           cp -a "$GAME_ROOT/mods/shaders" _bloodbath-source-audit/mod-shaders
           cp -a "$GAME_ROOT/mods/weeks/week-SPT.json" _bloodbath-source-audit/week-SPT.json
           echo "Collected original Bloodbath Lua, chart, and shader references."
