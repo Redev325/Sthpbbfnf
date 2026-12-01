@@ -2265,17 +2265,14 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\t\tadd(southLyricsPortrait);
 \t\t\tFlxTween.tween(southLyricsPortrait, {y: portraitTargetY}, 0.5, {ease: FlxEase.quadOut});
 
-\t\t\t// The original lyric text spans the screen and is centered beneath
-\t\t\t// the gameplay area, instead of sitting over the arrow receptors.
-\t\t\tsouthLyricsText = new FlxText(0, FlxG.height - 70, FlxG.width, line, 24);
-\t\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
+\\t\\t\\t// Kyle uses a higher caption lane than Cartman, placing his dialogue above it.\n\\t\\t\\tvar captionY:Float = normalizedSpeaker == 'kyle' ? FlxG.height - 170 : FlxG.height - 105;\n\\t\\t\\tsouthLyricsText = new FlxText(0, captionY + 50, FlxG.width, line, 24);\nsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
 \t\t\tsouthLyricsText.alignment = "center";
 \t\t\tsouthLyricsText.borderSize = 2;
 \t\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
 \t\t\tsouthLyricsText.scrollFactor.set(0, 0);
 \t\t\tsouthLyricsText.cameras = [camHUD];
 \t\t\tadd(southLyricsText);
-\t\t\tFlxTween.tween(southLyricsText, {y: FlxG.height - 120}, 0.5, {ease: FlxEase.quadOut});
+\t\t\tFlxTween.tween(southLyricsText, {y: captionY}, 0.5, {ease: FlxEase.quadOut});
 \t\t}
 \t\telse
 \t\t{
