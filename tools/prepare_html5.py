@@ -2240,31 +2240,31 @@ def patch_south_stage_fades(engine: Path) -> None:
 \tfunction showSouthLyrics(line:String, speaker:String):Void
 \t{
 
-\\t\\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
-\\t\\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
-\\t\\t// Preserve Cartman's current caption while Kyle's reply appears above it.
-\\t\\tif (normalizedSpeaker == 'kyle' && southLyricsText != null)
-\\t\\t{
-\\t\\t\\tvar stackedKyleText = new FlxText(0, FlxG.height - 120, FlxG.width, line, 24);
-\\t\\t\\tstackedKyleText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
-\\t\\t\\tstackedKyleText.alignment = "center";
-\\t\\t\\tstackedKyleText.borderSize = 2;
-\\t\\t\\tstackedKyleText.borderColor = FlxColor.BLACK;
-\\t\\t\\tstackedKyleText.scrollFactor.set(0, 0);
-\\t\\t\\tstackedKyleText.cameras = [camHUD];
-\\t\\t\\tadd(stackedKyleText);
-\\t\\t\\tFlxTween.tween(stackedKyleText, {y: FlxG.height - 185}, 0.5, {ease: FlxEase.quadOut});
-\\t\\t\\tnew FlxTimer().start(1.15, function(_:FlxTimer)
-\\t\\t\\t{
-\\t\\t\\t\\tFlxTween.tween(stackedKyleText, {alpha: 0}, 0.18, {ease: FlxEase.linear, onComplete: function(_:FlxTween)
-\\t\\t\\t\\t{
-\\t\\t\\t\\t\\tremove(stackedKyleText, true);
-\\t\\t\\t\\t\\tstackedKyleText.destroy();
-\\t\\t\\t\\t}});
-\\t\\t\\t});
-\\t\\t\\treturn;
-\\t\\t}
-\\t\\tclearSouthLyrics();
+\t\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
+\t\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
+\t\t// Preserve Cartman's current caption while Kyle's reply appears above it.
+\t\tif (normalizedSpeaker == 'kyle' && southLyricsText != null)
+\t\t{
+\t\t\tvar stackedKyleText = new FlxText(0, FlxG.height - 120, FlxG.width, line, 24);
+\t\t\tstackedKyleText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
+\t\t\tstackedKyleText.alignment = "center";
+\t\t\tstackedKyleText.borderSize = 2;
+\t\t\tstackedKyleText.borderColor = FlxColor.BLACK;
+\t\t\tstackedKyleText.scrollFactor.set(0, 0);
+\t\t\tstackedKyleText.cameras = [camHUD];
+\t\t\tadd(stackedKyleText);
+\t\t\tFlxTween.tween(stackedKyleText, {y: FlxG.height - 185}, 0.5, {ease: FlxEase.quadOut});
+\t\t\tnew FlxTimer().start(1.15, function(_:FlxTimer)
+\t\t\t{
+\t\t\t\tFlxTween.tween(stackedKyleText, {alpha: 0}, 0.18, {ease: FlxEase.linear, onComplete: function(_:FlxTween)
+\t\t\t\t{
+\t\t\t\t\tremove(stackedKyleText, true);
+\t\t\t\t\tstackedKyleText.destroy();
+\t\t\t\t}});
+\t\t\t});
+\t\t\treturn;
+\t\t}
+\t\tclearSouthLyrics();
 \t\tvar cartmanOrKyle:Bool = normalizedSpeaker == 'cartman' || normalizedSpeaker == 'kyle';
 
 \t\tif (cartmanOrKyle)
