@@ -2172,6 +2172,19 @@ def patch_south_stage_fades(engine: Path) -> None:
         )
 
 
+    if "var southLyricsText:FlxText;" not in source:
+        field_marker = "\tvar badAppleWhiteBg:FlxSprite;"
+        if field_marker not in source:
+            raise RuntimeError("Could not locate the South stage fields for lyric visuals.")
+        source = source.replace(
+            field_marker,
+            field_marker
+            + "\n\tvar southLyricsText:FlxText;"
+            + "\n\tvar southLyricsPortrait:FlxSprite;"
+            + "\n\tvar southLyricsTimer:FlxTimer;",
+            1,
+        )
+
     if "var southWhiteEffectLastStep:Int = -1;" not in source:
         field_marker = "\tvar badAppleWhiteBg:FlxSprite;"
         if field_marker not in source:
@@ -2202,6 +2215,109 @@ def patch_south_stage_fades(engine: Path) -> None:
         if function_marker not in source:
             raise RuntimeError("Could not locate the South screen-flash helper insertion point.")
         source = source.replace(function_marker, screen_flash_function + function_marker, 1)
+
+    visual_event_helpers = """\tfunction clearSouthLyrics():Void
+\t{
+\t\tif (southLyricsTimer != null)
+\t\t{
+\t\t\tsouthLyricsTimer.cancel();
+\t\t\tsouthLyricsTimer = null;
+\t\t}
+\t\tif (southLyricsText != null)
+\t\t{
+\t\t\tremove(southLyricsText, true);
+\t\t\tsouthLyricsText.destroy();
+\t\t\tsouthLyricsText = null;
+\t\t}
+\t\tif (southLyricsPortrait != null)
+\t\t{
+\t\t\tremove(southLyricsPortrait, true);
+\t\t\tsouthLyricsPortrait.destroy();
+\t\t\tsouthLyricsPortrait = null;
+\t\t}
+\t}
+
+\tfunction showSouthLyrics(line:String, speaker:String):Void
+\t{
+\t\tclearSouthLyrics();
+\t\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
+
+\t\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
+\t\tif (normalizedSpeaker == 'cartman' || normalizedSpeaker == 'kyle'
+\t\t\t|| normalizedSpeaker == 'kenny' || normalizedSpeaker == 'theraven')
+\t\t{
+\t\t\tvar portraitKey:String = normalizedSpeaker == 'theraven' ? 'THERAVEN' : normalizedSpeaker;
+\t\t\tsouthLyricsPortrait = new FlxSprite(54, FlxG.height - 145);
+\t\t\tsouthLyricsPortrait.loadGraphic(Paths.image('lyrics/' + portraitKey));
+\t\t\tsouthLyricsPortrait.setGraphicSize(104, 104);
+\t\t\tsouthLyricsPortrait.updateHitbox();
+\t\t\tsouthLyricsPortrait.scrollFactor.set(0, 0);
+\t\t\tsouthLyricsPortrait.cameras = [camHUD];
+\t\t\tadd(southLyricsPortrait);
+\t\t}
+
+\t\tvar textX:Float = southLyricsPortrait == null ? 80 : 174;
+\t\tvar textWidth:Float = FlxG.width - textX - 58;
+\t\tsouthLyricsText = new FlxText(textX, FlxG.height - 124, textWidth, line, 24);
+\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 26, FlxColor.WHITE);
+\t\tsouthLyricsText.alignment = "center";
+\t\tsouthLyricsText.borderSize = 2;
+\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
+\t\tsouthLyricsText.scrollFactor.set(0, 0);
+\t\tsouthLyricsText.cameras = [camHUD];
+\t\tadd(southLyricsText);
+
+\t\tsouthLyricsTimer = new FlxTimer().start(1.15, function(_:FlxTimer)
+\t\t{
+\t\t\tif (southLyricsText != null)
+\t\t\t\tFlxTween.tween(southLyricsText, {alpha: 0}, 0.18, {
+\t\t\t\t\tease: FlxEase.linear,
+\t\t\t\t\tonComplete: function(_:FlxTween) clearSouthLyrics()
+\t\t\t\t});
+\t\t\tif (southLyricsPortrait != null)
+\t\t\t\tFlxTween.tween(southLyricsPortrait, {alpha: 0}, 0.18, {ease: FlxEase.linear});
+\t\t});
+\t}
+
+\tfunction tweenSouthVisualAlpha(sprite:FlxSprite, targetAlpha:Float, duration:Float):Void
+\t{
+\t\tif (sprite == null || Math.isNaN(targetAlpha)) return;
+\t\ttargetAlpha = FlxMath.bound(targetAlpha, 0, 1);
+\t\tif (Math.isNaN(duration) || duration < 0) duration = 0;
+\t\tFlxTween.cancelTweensOf(sprite, ['alpha']);
+\t\tif (duration <= 0) sprite.alpha = targetAlpha;
+\t\telse FlxTween.tween(sprite, {alpha: targetAlpha}, duration, {ease: FlxEase.linear});
+\t}
+
+\tfunction fadeSouthCharacter(character:Character, targetAlpha:Float, duration:Float):Void
+\t{
+\t\tif (curStage != 'south' || character == null) return;
+\t\ttweenSouthVisualAlpha(character, targetAlpha, duration);
+\t}
+
+\tfunction fadeSouthHud(targetAlpha:Float, duration:Float):Void
+\t{
+\t\tif (curStage != 'south') return;
+\t\tvar hudObjects:Array<FlxSprite> = [
+\t\t\thealthBarBG, healthBar, timeBarBG, timeBar, scoreTxt, timeTxt, iconP1, iconP2
+\t\t];
+\t\tfor (hudObject in hudObjects)
+\t\t\ttweenSouthVisualAlpha(hudObject, targetAlpha, duration);
+\t}
+
+\tfunction fadeSouthNotes(targetAlpha:Float, duration:Float):Void
+\t{
+\t\tif (curStage != 'south') return;
+\t\tif (notes != null)
+\t\t\tfor (note in notes.members)
+\t\t\t\tif (note != null) tweenSouthVisualAlpha(note, targetAlpha, duration);
+\t\tif (unspawnNotes != null)
+\t\t\tfor (note in unspawnNotes)
+\t\t\t\tif (note != null) tweenSouthVisualAlpha(note, targetAlpha, duration);
+\t}
+"""
+    if "function showSouthLyrics(line:String, speaker:String):Void" not in source:
+        source = source.replace(function_marker, visual_event_helpers + function_marker, 1)
 
 
     camera_functions = """\tfunction southCameraAnimationName(character:Character):String
@@ -2577,7 +2693,50 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\t\t\t\tflashSouthScreen(flashColor, flashDuration);
 \t\t\t\t}
 
-case 'badapplelol':
+case 'BF Fade':
+\t\t\t\tif (curStage == 'south')
+\t\t\t\t{
+\t\t\t\t\tvar bfFadeDuration:Float = Std.parseFloat(value1);
+\t\t\t\t\tvar bfFadeAlpha:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (Math.isNaN(bfFadeDuration)) bfFadeDuration = 0;
+\t\t\t\t\tif (Math.isNaN(bfFadeAlpha)) bfFadeAlpha = 1;
+\t\t\t\t\tfadeSouthCharacter(boyfriend, bfFadeAlpha, bfFadeDuration);
+\t\t\t\t}
+
+\t\t\tcase 'GF Fade':
+\t\t\t\tif (curStage == 'south')
+\t\t\t\t{
+\t\t\t\t\tvar gfFadeDuration:Float = Std.parseFloat(value1);
+\t\t\t\t\tvar gfFadeAlpha:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (Math.isNaN(gfFadeDuration)) gfFadeDuration = 0;
+\t\t\t\t\tif (Math.isNaN(gfFadeAlpha)) gfFadeAlpha = 1;
+\t\t\t\t\tfadeSouthCharacter(gf, gfFadeAlpha, gfFadeDuration);
+\t\t\t\t}
+
+\t\t\tcase 'Fade UI':
+\t\t\t\tif (curStage == 'south')
+\t\t\t\t{
+\t\t\t\t\tvar uiFadeAlpha:Float = Std.parseFloat(value1);
+\t\t\t\t\tvar uiFadeDuration:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (Math.isNaN(uiFadeAlpha)) uiFadeAlpha = 1;
+\t\t\t\t\tif (Math.isNaN(uiFadeDuration)) uiFadeDuration = 0;
+\t\t\t\t\tfadeSouthHud(uiFadeAlpha, uiFadeDuration);
+\t\t\t\t}
+
+\t\t\tcase 'fade notes':
+\t\t\t\tif (curStage == 'south')
+\t\t\t\t{
+\t\t\t\t\tvar noteFadeAlpha:Float = Std.parseFloat(value1);
+\t\t\t\t\tvar noteFadeDuration:Float = Std.parseFloat(value2);
+\t\t\t\t\tif (Math.isNaN(noteFadeAlpha)) noteFadeAlpha = 1;
+\t\t\t\t\tif (Math.isNaN(noteFadeDuration)) noteFadeDuration = 0;
+\t\t\t\t\tfadeSouthNotes(noteFadeAlpha, noteFadeDuration);
+\t\t\t\t}
+
+\t\t\tcase 'Lyrics_BF' | 'Lyrics_OP':
+\t\t\t\tif (curStage == 'south') showSouthLyrics(value1, value2);
+
+\t\t\tcase 'badapplelol':
 \t\t\t\tif (curStage == 'south')
 \t\t\t\t{
 \t\t\t\t\tvar badAppleDuration:Float = Std.parseFloat(value2);
