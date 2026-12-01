@@ -2243,31 +2243,39 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
 
 \t\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
-\t\tvar normalizedLine:String = line.toLowerCase();
-\t\t// Keep Kyle's reply and the "shut up" exchange in the chalkboard scene,
-\t\t// positioned above Cartman instead of down beside the health bar.
-\t\tvar aboveCartman:Bool = normalizedSpeaker == 'kyle'
-\t\t\t|| normalizedSpeaker == 'cartman'
-\t\t\t|| normalizedLine.indexOf('shut up') >= 0;
+\t\tvar cartmanOrKyle:Bool = normalizedSpeaker == 'cartman' || normalizedSpeaker == 'kyle';
 
-\t\tif (aboveCartman)
+\t\tif (cartmanOrKyle)
 \t\t{
-\t\t\tvar textWidth:Float = Math.min(500, FlxG.width * 0.72);
-\t\t\tvar textX:Float = FlxG.width * 0.54 - textWidth * 0.5;
-\t\t\tvar textY:Float = FlxG.height * 0.12;
-\t\t\tvar dialogueColor:FlxColor = normalizedSpeaker == 'kyle'
-\t\t\t\t? 0xFF4545F4
-\t\t\t\t: ((normalizedSpeaker == 'cartman' || normalizedLine.indexOf('shut up') >= 0)
-\t\t\t\t\t? 0xFFE73535 : FlxColor.WHITE);
+\t\t\t// Match the original Lyrics_BF.lua layout:
+\t\t\t// Kyle/OP portrait on the left; Cartman/BF portrait on the right.
+\t\t\tvar portraitX:Float = normalizedSpeaker == 'kyle'
+\t\t\t\t? FlxG.width * 0.5 - 425
+\t\t\t\t: FlxG.width * 0.5 + 325;
+\t\t\tvar portraitStartY:Float = FlxG.height - 120;
+\t\t\tvar portraitTargetY:Float = FlxG.height - 170;
 
-\t\t\tsouthLyricsText = new FlxText(textX, textY, textWidth, line, 24);
-\t\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 30, dialogueColor);
+\t\t\tsouthLyricsPortrait = new FlxSprite(portraitX, portraitStartY);
+\t\t\tsouthLyricsPortrait.loadGraphic(Paths.image('lyrics/' + normalizedSpeaker));
+\t\t\tsouthLyricsPortrait.setGraphicSize(104, 104);
+\t\t\tsouthLyricsPortrait.updateHitbox();
+\t\t\tsouthLyricsPortrait.flipX = normalizedSpeaker == 'cartman';
+\t\t\tsouthLyricsPortrait.scrollFactor.set(0, 0);
+\t\t\tsouthLyricsPortrait.cameras = [camHUD];
+\t\t\tadd(southLyricsPortrait);
+\t\t\tFlxTween.tween(southLyricsPortrait, {y: portraitTargetY}, 0.5, {ease: FlxEase.quadOut});
+
+\t\t\t// The original lyric text spans the screen and is centered beneath
+\t\t\t// the gameplay area, instead of sitting over the arrow receptors.
+\t\t\tsouthLyricsText = new FlxText(0, FlxG.height - 70, FlxG.width, line, 24);
+\t\t\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
 \t\t\tsouthLyricsText.alignment = "center";
 \t\t\tsouthLyricsText.borderSize = 2;
 \t\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
 \t\t\tsouthLyricsText.scrollFactor.set(0, 0);
 \t\t\tsouthLyricsText.cameras = [camHUD];
 \t\t\tadd(southLyricsText);
+\t\t\tFlxTween.tween(southLyricsText, {y: FlxG.height - 120}, 0.5, {ease: FlxEase.quadOut});
 \t\t}
 \t\telse
 \t\t{
