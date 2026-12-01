@@ -2239,10 +2239,32 @@ def patch_south_stage_fades(engine: Path) -> None:
 
 \tfunction showSouthLyrics(line:String, speaker:String):Void
 \t{
-\t\tclearSouthLyrics();
-\t\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
 
-\t\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
+\\t\\tif (curStage != 'south' || line == null || line.trim().length == 0 || camHUD == null) return;
+\\t\\tvar normalizedSpeaker:String = speaker == null ? "" : speaker.trim().toLowerCase();
+\\t\\t// Preserve Cartman's current caption while Kyle's reply appears above it.
+\\t\\tif (normalizedSpeaker == 'kyle' && southLyricsText != null)
+\\t\\t{
+\\t\\t\\tvar stackedKyleText = new FlxText(0, FlxG.height - 120, FlxG.width, line, 24);
+\\t\\t\\tstackedKyleText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
+\\t\\t\\tstackedKyleText.alignment = "center";
+\\t\\t\\tstackedKyleText.borderSize = 2;
+\\t\\t\\tstackedKyleText.borderColor = FlxColor.BLACK;
+\\t\\t\\tstackedKyleText.scrollFactor.set(0, 0);
+\\t\\t\\tstackedKyleText.cameras = [camHUD];
+\\t\\t\\tadd(stackedKyleText);
+\\t\\t\\tFlxTween.tween(stackedKyleText, {y: FlxG.height - 185}, 0.5, {ease: FlxEase.quadOut});
+\\t\\t\\tnew FlxTimer().start(1.15, function(_:FlxTimer)
+\\t\\t\\t{
+\\t\\t\\t\\tFlxTween.tween(stackedKyleText, {alpha: 0}, 0.18, {ease: FlxEase.linear, onComplete: function(_:FlxTween)
+\\t\\t\\t\\t{
+\\t\\t\\t\\t\\tremove(stackedKyleText, true);
+\\t\\t\\t\\t\\tstackedKyleText.destroy();
+\\t\\t\\t\\t}});
+\\t\\t\\t});
+\\t\\t\\treturn;
+\\t\\t}
+\\t\\tclearSouthLyrics();
 \t\tvar cartmanOrKyle:Bool = normalizedSpeaker == 'cartman' || normalizedSpeaker == 'kyle';
 
 \t\tif (cartmanOrKyle)
@@ -2265,14 +2287,13 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\t\tadd(southLyricsPortrait);
 \t\t\tFlxTween.tween(southLyricsPortrait, {y: portraitTargetY}, 0.5, {ease: FlxEase.quadOut});
 
-\\t\\t\\t// Kyle uses a higher caption lane than Cartman, placing his dialogue above it.\n\\t\\t\\tvar captionY:Float = normalizedSpeaker == 'kyle' ? FlxG.height - 170 : FlxG.height - 105;\n\\t\\t\\tsouthLyricsText = new FlxText(0, captionY + 50, FlxG.width, line, 24);\nsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);
-\t\t\tsouthLyricsText.alignment = "center";
+\\t\\t\\tsouthLyricsText = new FlxText(0, FlxG.height - 70, FlxG.width, line, 24);\n\\t\\t\\tsouthLyricsText.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE);\n\\t\\t\\tsouthLyricsText.alignment = "center";
 \t\t\tsouthLyricsText.borderSize = 2;
 \t\t\tsouthLyricsText.borderColor = FlxColor.BLACK;
 \t\t\tsouthLyricsText.scrollFactor.set(0, 0);
 \t\t\tsouthLyricsText.cameras = [camHUD];
 \t\t\tadd(southLyricsText);
-\t\t\tFlxTween.tween(southLyricsText, {y: captionY}, 0.5, {ease: FlxEase.quadOut});
+\t\t\tFlxTween.tween(southLyricsText, {y: FlxG.height - 120}, 0.5, {ease: FlxEase.quadOut});
 \t\t}
 \t\telse
 \t\t{
