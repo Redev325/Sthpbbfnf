@@ -4608,6 +4608,17 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
             target_file = destination / f"{name}{extension}"
             target_file.parent.mkdir(parents=True, exist_ok=True)
             shader_text = source_file.read_text(encoding="utf-8", errors="replace")
+            # GLSL ES 1.00 requires a compile-time loop bound. The original
+            # glitch shader compares its float loop index against 10.0 * AMT,
+            # which fails on WebGL even though AMT is a normal runtime uniform.
+            # Use a fixed ten-step integer loop and retain AMT's variable count
+            # through a uniform-dependent early exit.
+            shader_text, dynamic_loop_fixes = re.subn(
+                r"for\\s*\\(\\s*float\\s+i\\s*=\\s*0\\.0\\s*;\\s*i\\s*<\\s*10\\.0\\s*\\*\\s*AMT\\s*;\\s*i\\s*\\+=\\s*1\\.0\\s*\\)\\s*\\{",
+                "for (int i = 0; i < 10; i++) {\\n        if (float(i) >= 10.0 * AMT) break;",
+                shader_text,
+                count=1,
+            )
             compatibility_fixes = {
                 "bloom.frag": [
                     ("if (effect <= 0)", "if (effect <= 0.0)"),
@@ -4649,6 +4660,12 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
             if extension == ".frag":
                 shader_text = patch_runtime_shader_global_initializers(
                     source_file.name, shader_text
+                )
+
+            if dynamic_loop_fixes:
+                print(
+                    f"Applied {dynamic_loop_fixes} WebGL fixed-bound loop fix(es) "
+                    f"to {source_file.name}."
                 )
 
             target_file.write_text(shader_text, encoding="utf-8")
