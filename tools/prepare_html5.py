@@ -4129,14 +4129,12 @@ def patch_html5_video_cutscenes(engine: Path) -> None:
     play_file.write_text(source, encoding="utf-8")
 
 
-def stage_html5_shader_source_archive(game: Path, engine: Path) -> dict[str, int]:
+def stage_html5_shader_source_archive(game: Path, engine: Path) -> dict[str, object]:
     """Preserve every packaged shader directory outside Lime's runtime manifest.
 
-    Psych Engine 0.6.3 gates its Lua runtime-shader loader behind the desktop
-    sys target, and LUA_ALLOWED is not enabled for this HTML5 build. Keep the
-    original shader sources and any companion files in a static archive so
-    they are not lost, but do not put them in assets/preload where Lime would
-    eagerly request them during startup.
+    The catalog makes the full collection auditable while keeping the large
+    archive out of the game's startup preload. It distinguishes GLSL candidates
+    from desktop ReShade sources; the latter are preserved, not executed.
     """
     archive = engine / "html5-shader-source-archive"
     if archive.exists():
@@ -4166,8 +4164,8 @@ def stage_html5_shader_source_archive(game: Path, engine: Path) -> dict[str, int
         copied.add(relative.as_posix())
         copied_bytes += source_file.stat().st_size
 
-    # Preserve all files inside every directory named shaders, not just GLSL
-    # source files; shader texture maps and include files may be required too.
+    # Preserve all files inside every directory named shaders, including
+    # GLSL, ReShade sources, helper scripts, texture maps and include files.
     for shader_directory in shader_directories:
         for source_file in shader_directory.rglob("*"):
             if source_file.is_file():
@@ -4185,10 +4183,57 @@ def stage_html5_shader_source_archive(game: Path, engine: Path) -> dict[str, int
         if lower_name.endswith(shader_suffixes):
             preserve_file(source_file)
 
+    def classify_shader_file(relative_path: str) -> str:
+        name = relative_path.lower()
+        if name.endswith(".frag"):
+            return "glsl-fragment-candidate"
+        if name.endswith(".vert"):
+            return "glsl-vertex-candidate"
+        if name.endswith((".frag.txt", ".vert.txt", ".glsl")):
+            return "glsl-source-candidate"
+        if name.endswith((".fx", ".fxh")):
+            return "reshade-desktop-source"
+        if name.endswith(".lua"):
+            return "shader-script-or-helper"
+        return "shader-companion"
+
+    catalog_entries = []
+    category_counts: dict[str, int] = {}
+    for relative in sorted(copied, key=str.lower):
+        source_file = archive / relative
+        category = classify_shader_file(relative)
+        category_counts[category] = category_counts.get(category, 0) + 1
+        catalog_entries.append({
+            "path": relative,
+            "bytes": source_file.stat().st_size,
+            "category": category,
+        })
+
+    catalog = {
+        "version": 1,
+        "description": (
+            "Original shader and companion files preserved from the release. "
+            "Only the chart-referenced WebGL runtime shaders are loaded by the game. "
+            "ReShade .fx/.fxh sources are desktop effects and are not executed by WebGL."
+        ),
+        "runtimePolicy": "preserve-all; compile-on-first-use; no archive startup preload",
+        "sourceDirectories": len(shader_directories),
+        "sourceFiles": len(catalog_entries),
+        "sourceBytes": copied_bytes,
+        "categoryCounts": category_counts,
+        "files": catalog_entries,
+    }
+    (archive / "catalog.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
     return {
         "sourceDirectories": len(shader_directories),
         "sourceFiles": len(copied),
         "sourceBytes": copied_bytes,
+        "categoryCounts": category_counts,
+        "catalogEntries": len(catalog_entries),
     }
 
 
@@ -4428,12 +4473,12 @@ def patch_runtime_shader_global_initializers(source_name: str, shader_text: str)
 
 
 def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, object]:
-    """Copy only the shader sources actually requested by the Bloodbath Lua scripts.
+    """Embed shader sources requested by Bloodbath's scripts for the WebGL port.
 
-    The complete ReShade collection remains archived as source material. The
-    browser build embeds the 34 Psych runtime shaders referenced by
-    ZNickShaders.lua and the glitch-note scripts, without preloading unrelated
-    desktop ReShade .fx files.
+    Search nested Bloodbath data folders, resolve shader filenames case-
+    insensitively, and accept the common .frag.txt/.vert.txt packaging form.
+    Only these referenced sources enter Lime's preload manifest; the complete
+    collection remains in the separate static archive.
     """
     shader_source = mod / "shaders"
     lua_directory = mod / "data" / "bloodbath"
@@ -4441,115 +4486,123 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
         raise FileNotFoundError("Bloodbath runtime shader sources or data scripts are missing.")
 
     shader_names: set[str] = set()
+    lua_files = sorted(lua_directory.rglob("*.lua"), key=lambda path: path.as_posix().lower())
     shader_call = re.compile(
-        r"""(?:createRuntimeShader|initLuaShader)\s*\(?\s*['"]([^'"]+)['"]""",
+        r"""(?:createRuntimeShader|initLuaShader)\\s*\\(?\\s*['"]([^'"]+)['"]""",
         re.IGNORECASE,
     )
-    for lua_file in lua_directory.glob("*.lua"):
+    for lua_file in lua_files:
         lua_text = lua_file.read_text(encoding="utf-8", errors="replace")
-        shader_names.update(name.strip() for name in shader_call.findall(lua_text) if name.strip())
+        shader_names.update(name.strip().replace("\\\\", "/") for name in shader_call.findall(lua_text) if name.strip())
 
     if not shader_names:
         raise RuntimeError("No runtime shader names were found in the Bloodbath Lua scripts.")
+
+    # Index candidate source files once. Prefer exact relative paths and then
+    # the shallowest deterministic basename match when a script uses a name
+    # without its original subdirectory.
+    shader_file_index: dict[tuple[str, str], list[Path]] = {}
+    for source_file in shader_source.rglob("*"):
+        if not source_file.is_file():
+            continue
+        suffix = source_file.suffix.lower()
+        if suffix not in {".frag", ".vert"} and not source_file.name.lower().endswith((".frag.txt", ".vert.txt")):
+            continue
+        if source_file.name.lower().endswith(".frag.txt"):
+            shader_extension = ".frag"
+        elif source_file.name.lower().endswith(".vert.txt"):
+            shader_extension = ".vert"
+        else:
+            shader_extension = suffix
+        key = (source_file.stem.lower().removesuffix(".frag").removesuffix(".vert"), shader_extension)
+        shader_file_index.setdefault(key, []).append(source_file)
+
+    for candidates in shader_file_index.values():
+        candidates.sort(key=lambda path: (len(path.relative_to(shader_source).parts), path.as_posix().lower()))
 
     destination = engine / "assets" / "preload" / "shaders"
     destination.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
     missing: list[str] = []
+    source_aliases: dict[str, str] = {}
+
     for name in sorted(shader_names, key=str.lower):
+        requested_path = Path(name)
+        if requested_path.is_absolute() or ".." in requested_path.parts:
+            raise RuntimeError(f"Unsafe runtime shader path requested by Bloodbath Lua: {name}")
+
         found = False
         for extension in (".frag", ".vert"):
-            source_file = shader_source / f"{name}{extension}"
-            if source_file.is_file():
-                # Keep the original release shader archive untouched, but
-                # write WebGL-safe copies into the HTML5 preload directory.
-                # GLSL ES 1.00 does not implicitly convert integer literals
-                # when comparing them with float uniforms/vector components.
-                shader_text = source_file.read_text(encoding="utf-8", errors="replace")
-                compatibility_fixes = {
-                    "bloom.frag": [
-                        ("if (effect <= 0)", "if (effect <= 0.0)"),
-                    ],
-                    "SobelEffect.frag": [
-                        ("if (strength <= 0)", "if (strength <= 0.0)"),
-                        ("(1/openfl_TextureSize.xy)", "(1.0/openfl_TextureSize.xy)"),
-                        ("(2*midLeft)", "(2.0*midLeft)"),
-                        ("(2*midRight)", "(2.0*midRight)"),
-                        ("(2*topMiddle)", "(2.0*topMiddle)"),
-                        ("(2*bottomMiddle)", "(2.0*bottomMiddle)"),
-                    ],
-                    "barrelblur.frag": [
-                        ("sumcol.a / num_iter", "sumcol.a / float(num_iter)"),
-                    ],
-                    "BarrelBlurEffect.frag": [
-                        ("sumcol.a / num_iter", "sumcol.a / float(num_iter)"),
-                    ],
-                    "Gaussian Blur.frag": [
-                        ("x < 1;", "x < 1.0;"),
-                        ("y < 1;", "y < 1.0;"),
-                    ],
-                    "vcr with no glitch.frag": [
-                        ("curUV.x<0", "curUV.x<0.0"),
-                        ("curUV.x>1", "curUV.x>1.0"),
-                        ("curUV.y<0", "curUV.y<0.0"),
-                        ("curUV.y>1", "curUV.y>1.0"),
-                    ],
-                    # The radial chromatic blur is full-screen and multi-sampled.
-                    # Six fixed iterations retain it with fewer texture reads.
-                    "chromaticRadialBlur.frag": [
-                        ("int sampleCount = 15;", "const int sampleCount = 6;"),
-                    ],
-                }
-                for old_expression, webgl_expression in compatibility_fixes.get(source_file.name, []):
-                    if old_expression in shader_text:
-                        shader_text = shader_text.replace(old_expression, webgl_expression)
+            direct_candidates = [
+                shader_source / f"{name}{extension}",
+                shader_source / f"{name}{extension}.txt",
+            ]
+            source_file = next((candidate for candidate in direct_candidates if candidate.is_file()), None)
 
-                if source_file.name == "Glitchy.frag":
-                    # GLSL ES 1.00 requires a compile-time loop bound. The
-                    # original shader uses the uniform AMT as its for-loop
-                    # limit, so use a fixed 10-iteration loop and gate the
-                    # original body with the same AMT condition.
-                    original_loop = "for (float i = 0.0; i < 10.0 * AMT; i += 1.0) {"
-                    fixed_loop = "for (int i = 0; i < 10; ++i) {"
-                    if original_loop in shader_text:
-                        loop_at = shader_text.index(original_loop)
-                        line_start = shader_text.rfind("\n", 0, loop_at) + 1
-                        indent = shader_text[line_start:loop_at]
-                        new_header = (
-                            indent + fixed_loop + "\n"
-                            + indent + "    if (float(i) < 10.0 * AMT) {"
-                        )
-                        shader_text = (
-                            shader_text[:line_start]
-                            + new_header
-                            + shader_text[loop_at + len(original_loop):]
-                        )
-                        channel_comment = "//do slight offset on one entire channel"
-                        comment_at = shader_text.find(channel_comment, line_start)
-                        close_at = shader_text.rfind("\n" + indent + "}", line_start, comment_at)
-                        if comment_at < 0 or close_at < 0:
-                            raise RuntimeError(
-                                "Could not locate the end of the Glitchy.frag AMT loop body."
-                            )
-                        shader_text = (
-                            shader_text[:close_at]
-                            + "\n" + indent + "    }"
-                            + shader_text[close_at:]
-                        )
-                    elif fixed_loop not in shader_text:
-                        raise RuntimeError(
-                            "Could not locate the original variable-bound loop in Glitchy.frag."
-                        )
+            if source_file is None:
+                lookup_key = (requested_path.name.lower(), extension)
+                matches = shader_file_index.get(lookup_key, [])
+                if matches:
+                    source_file = matches[0]
 
-                if extension == ".frag":
-                    shader_text = patch_runtime_shader_global_initializers(
-                        source_file.name, shader_text
-                    )
+            if source_file is None:
+                continue
 
-                target_file = destination / source_file.name
-                target_file.write_text(shader_text, encoding="utf-8")
-                copied.append(source_file.name)
-                found = True
+            # Preserve the script's requested key/path so Paths.shaderFragment()
+            # and Paths.shaderVertex() resolve it exactly in Psych Engine.
+            target_file = destination / f"{name}{extension}"
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            shader_text = source_file.read_text(encoding="utf-8", errors="replace")
+            compatibility_fixes = {
+                "bloom.frag": [
+                    ("if (effect <= 0)", "if (effect <= 0.0)"),
+                ],
+                "SobelEffect.frag": [
+                    ("if (strength <= 0)", "if (strength <= 0.0)"),
+                    ("(1/openfl_TextureSize.xy)", "(1.0/openfl_TextureSize.xy)"),
+                    ("(2*midLeft)", "(2.0*midLeft)"),
+                    ("(2*midRight)", "(2.0*midRight)"),
+                    ("(2*topMiddle)", "(2.0*topMiddle)"),
+                    ("(2*bottomMiddle)", "(2.0*bottomMiddle)"),
+                ],
+                "barrelblur.frag": [
+                    ("sumcol.a / num_iter", "sumcol.a / float(num_iter)"),
+                ],
+                "BarrelBlurEffect.frag": [
+                    ("sumcol.a / num_iter", "sumcol.a / float(num_iter)"),
+                ],
+                "Gaussian Blur.frag": [
+                    ("x < 1;", "x < 1.0;"),
+                    ("y < 1;", "y < 1.0;"),
+                ],
+                "vcr with no glitch.frag": [
+                    ("curUV.x<0", "curUV.x<0.0"),
+                    ("curUV.x>1", "curUV.x>1.0"),
+                    ("curUV.y<0", "curUV.y<0.0"),
+                    ("curUV.y>1", "curUV.y>1.0"),
+                ],
+                # The radial chromatic blur is full-screen and multi-sampled.
+                # Six fixed iterations retain it with fewer texture reads.
+                "chromaticRadialBlur.frag": [
+                    ("int sampleCount = 15;", "const int sampleCount = 6;"),
+                ],
+            }
+            for old_expression, webgl_expression in compatibility_fixes.get(source_file.name, []):
+                if old_expression in shader_text:
+                    shader_text = shader_text.replace(old_expression, webgl_expression)
+
+            if extension == ".frag":
+                shader_text = patch_runtime_shader_global_initializers(
+                    source_file.name, shader_text
+                )
+
+            target_file.write_text(shader_text, encoding="utf-8")
+            relative_target = target_file.relative_to(destination).as_posix()
+            if relative_target not in copied:
+                copied.append(relative_target)
+            source_aliases[relative_target] = source_file.relative_to(shader_source).as_posix()
+            found = True
+
         if not found:
             missing.append(name)
 
@@ -4560,8 +4613,10 @@ def copy_south_runtime_shader_sources(mod: Path, engine: Path) -> dict[str, obje
         )
 
     return {
+        "luaScriptsScanned": len(lua_files),
         "shaderNames": sorted(shader_names, key=str.lower),
-        "copiedFiles": copied,
+        "copiedFiles": sorted(copied, key=str.lower),
+        "sourceAliases": source_aliases,
         "copiedCount": len(copied),
     }
 
