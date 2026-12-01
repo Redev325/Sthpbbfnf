@@ -11,7 +11,33 @@ import json
 from pathlib import Path
 from typing import Any
 
-SAFE_PROPERTY_PATHS = {"defaultCamZoom"}
+SAFE_PROPERTY_PATHS = {
+    "defaultCamZoom",
+    # These alpha targets are South-stage sprites/actors recreated by the
+    # native HTML5 PlayState compatibility layer.
+    "flash1.alpha",
+    "bg3.alpha",
+    "craig.alpha",
+    "cledy.alpha",
+    "bg2.alpha",
+    "bg.alpha",
+    "bg2 n.alpha",
+    "wow1.alpha",
+    "kyle s.alpha",
+    "kyle c.alpha",
+    "nieve.alpha",
+    "anim2.alpha",
+    "oh.alpha",
+    "craig s.alpha",
+    "anim2 c.alpha",
+    "anim3.alpha",
+    "bg4.alpha",
+    "black.alpha",
+    "Vignette.alpha",
+    "white.alpha",
+    "kyle1.alpha",
+    "anim.alpha",
+}
 
 
 def filter_events(value: Any) -> tuple[Any, int]:
