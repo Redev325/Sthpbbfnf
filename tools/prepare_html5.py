@@ -25,6 +25,57 @@ def copy_tree(source: Path, destination: Path) -> None:
         destination.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, destination, dirs_exist_ok=True)
 
+
+def normalize_south_character_name(value: object) -> str:
+    """Remove stray brace characters accidentally appended to character IDs."""
+    name = "" if value is None else str(value).strip()
+    return re.sub(r"^[{}]+|[{}]+$", "", name).strip()
+
+
+def normalize_south_character_files(character_dir: Path) -> dict[str, int]:
+    """Rename malformed character JSON files and clean their internal asset IDs."""
+    report = {"renamed": 0, "deduplicated": 0, "metadata_fixed": 0}
+    if not character_dir.is_dir():
+        return report
+
+    for character_file in sorted(character_dir.glob("*.json")):
+        clean_stem = normalize_south_character_name(character_file.stem)
+        target_file = character_dir / f"{clean_stem}.json"
+        if clean_stem and target_file != character_file:
+            if target_file.exists():
+                # The canonical file takes precedence over a duplicate with a
+                # stray brace in its filename; never overwrite good character data.
+                character_file.unlink()
+                report["deduplicated"] += 1
+                continue
+            character_file.rename(target_file)
+            character_file = target_file
+            report["renamed"] += 1
+
+        try:
+            character_data = json.loads(character_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(character_data, dict):
+            continue
+
+        changed = False
+        for field in ("image", "healthicon"):
+            current_value = character_data.get(field)
+            if isinstance(current_value, str):
+                clean_value = normalize_south_character_name(current_value)
+                if clean_value != current_value:
+                    character_data[field] = clean_value
+                    changed = True
+        if changed:
+            character_file.write_text(
+                json.dumps(character_data, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            report["metadata_fixed"] += 1
+
+    return report
+
 def whiten_south_stage_yellow_background(image_path: Path) -> int:
     """Turn the South stage's yellow gameplay backdrop white, preserving figures."""
     if not image_path.is_file():
@@ -1083,6 +1134,10 @@ def patch_south_stage(
 	{
 		if (requestedName == null) return "";
 		var cleanedName:String = requestedName.trim();
+		while (cleanedName.length > 0 && (cleanedName.charAt(0) == "{" || cleanedName.charAt(0) == "}"))
+			cleanedName = cleanedName.substr(1).trim();
+		while (cleanedName.length > 0 && (cleanedName.charAt(cleanedName.length - 1) == "}" || cleanedName.charAt(cleanedName.length - 1) == "{"))
+			cleanedName = cleanedName.substr(0, cleanedName.length - 1).trim();
 		var normalizedName:String = cleanedName.toLowerCase();
 		for (knownName in southKnownCharacterNames)
 		{
@@ -5643,7 +5698,9 @@ def main() -> int:
         Path(__file__).resolve().parents[1],
         engine / "assets" / "preload" / "images",
     )
+    mod_character_cleanup = normalize_south_character_files(mod / "characters")
     copy_tree(mod / "characters", engine / "assets" / "preload" / "characters")
+    print("Character filename cleanup: " + json.dumps(mod_character_cleanup, sort_keys=True))
     copy_tree(mod / "stages", engine / "assets" / "preload" / "stages")
 
     copy_tree(mod / "weeks", engine / "assets" / "preload" / "weeks")
@@ -5668,6 +5725,32 @@ def main() -> int:
         raise FileNotFoundError("Bloodbath Hard chart was not copied into the engine.")
     hard_chart = json.loads(chart_file.read_text(encoding="utf-8"))
     hard_song = hard_chart.get("song", hard_chart)
+    # Correct malformed character IDs in the source chart before any character
+    # definitions are selected or the chart is copied to Easy/Normal variants.
+    normalized_character_ids = 0
+    for role in ("player1", "player2", "gfVersion"):
+        if role in hard_song:
+            original_name = hard_song.get(role)
+            clean_name = normalize_south_character_name(original_name)
+            if clean_name != original_name:
+                hard_song[role] = clean_name
+                normalized_character_ids += 1
+    for event_group in hard_song.get("events", []):
+        if not isinstance(event_group, list) or len(event_group) < 2:
+            continue
+        entries = event_group[1] if isinstance(event_group[1], list) else []
+        for event in entries:
+            if (
+                isinstance(event, list)
+                and len(event) >= 3
+                and str(event[0]).strip().lower() == "change character"
+            ):
+                original_name = event[2]
+                clean_name = normalize_south_character_name(original_name)
+                if clean_name != original_name:
+                    event[2] = clean_name
+                    normalized_character_ids += 1
+    print(f"Malformed character IDs normalized in chart: {normalized_character_ids}")
     # Keep the downstream preparation pipeline's shared song reference intact.
     # Later stages read player1/player2/gfVersion and custom event metadata from it.
     song = hard_song
@@ -5821,7 +5904,7 @@ def main() -> int:
     for lua_file in (mod / "data" / "bloodbath").glob("*.lua"):
         lua_source = lua_file.read_text(encoding="utf-8", errors="replace")
         for match in re.findall(r'''characterPath\s*=\s*['"]characters/([^'"]+)''', lua_source):
-            lua_character = match.strip()
+            lua_character = normalize_south_character_name(match)
             # Some Lua-controlled sprites (for example Clyde) are not Psych
             # Character JSON definitions. Only include names with a real JSON.
             if (mod / "characters" / f"{lua_character}.json").is_file():
@@ -5833,7 +5916,7 @@ def main() -> int:
         entries = event_group[1] if isinstance(event_group[1], list) else []
         for event in entries:
             if isinstance(event, list) and len(event) >= 3 and str(event[0]).strip().lower() == "change character":
-                character_names.add(str(event[2]).strip())
+                character_names.add(normalize_south_character_name(event[2]))
 
     # The upstream engine ships dozens of unrelated character definitions.
     # They are all placed in the default asset manifest and fetched during
