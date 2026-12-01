@@ -2172,6 +2172,19 @@ def patch_south_stage_fades(engine: Path) -> None:
         )
 
 
+    if "var southWhiteEffectLastStep:Int = -1;" not in source:
+        field_marker = "\tvar badAppleWhiteBg:FlxSprite;"
+        if field_marker not in source:
+            raise RuntimeError("Could not locate the South stage fields for white-effect timeline state.")
+        source = source.replace(
+            field_marker,
+            field_marker
+            + "\n\tvar southWhiteEffectLastStep:Int = -1;"
+            + "\n\tvar southWhiteEffectAngleTween:FlxTween;"
+            + "\n\tvar southWhiteEffectAngleOverrideUntil:Float = 0;",
+            1,
+        )
+
     function_marker = "\tfunction applySouthHealthIcon(iconName:String, leftHex:String, rightHex:String):Void"
     screen_flash_function = """	function flashSouthScreen(color:FlxColor, duration:Float):Void
 	{
@@ -2226,6 +2239,8 @@ def patch_south_stage_fades(engine: Path) -> None:
 
 \tfunction updateSouthScriptedCameraFollow():Void
 \t{
+\t\tif (curStage == 'south' && iconP2 != null)
+\t\t\ticonP2.angle = health > 1.6 ? FlxG.random.int(-6, 6) : FlxG.random.int(-2, 2);
 \t\tif (curStage != 'south' || !generatedMusic || SONG == null || SONG.notes == null
 \t\t\t|| curSection < 0 || curSection >= SONG.notes.length || camFollow == null) return;
 \t\tif (badAppleSilhouetteActive)
@@ -2265,7 +2280,98 @@ def patch_south_stage_fades(engine: Path) -> None:
 \t\t}
 \t\t// Chart camera points are absolute, matching THE SAME FUCKING CAM MOVIMENT SCRIPT.lua.
 \t\tcamFollow.set(targetX, targetY);
-\t\tsetSouthCameraAngle(targetAngle);
+\t\tif (Conductor.songPosition >= southWhiteEffectAngleOverrideUntil)
+\t\t\tsetSouthCameraAngle(targetAngle);
+\t}
+
+\tfunction tweenSouthWhiteEffectAngle(targetAngle:Float, duration:Float, easing:Float->Float):Void
+\t{
+\t\tif (camGame == null) return;
+\t\tif (southWhiteEffectAngleTween != null)
+\t\t{
+\t\t\tsouthWhiteEffectAngleTween.cancel();
+\t\t\tsouthWhiteEffectAngleTween = null;
+\t\t}
+\t\tif (duration <= 0)
+\t\t{
+\t\t\tcamGame.angle = targetAngle;
+\t\t\tsouthWhiteEffectAngleOverrideUntil = Conductor.songPosition;
+\t\t\treturn;
+\t\t}
+\t\tsouthWhiteEffectAngleOverrideUntil = Conductor.songPosition + duration * 1000;
+\t\tsouthWhiteEffectAngleTween = FlxTween.tween(camGame, {angle: targetAngle}, duration, {
+\t\t\tease: easing,
+\t\t\tonComplete: function(_:FlxTween) { southWhiteEffectAngleTween = null; }
+\t\t});
+\t}
+
+\tfunction tweenSouthEffectSpriteX(sprite:FlxSprite, targetX:Float, duration:Float, easing:Float->Float):Void
+\t{
+\t\tif (sprite == null) return;
+\t\tFlxTween.cancelTweensOf(sprite, ["x"]);
+\t\tif (duration <= 0) sprite.x = targetX;
+\t\telse FlxTween.tween(sprite, {x: targetX}, duration, {ease: easing});
+\t}
+
+\tfunction updateSouthWhiteEffectTimeline():Void
+\t{
+\t\tif (curStage != 'south' || !generatedMusic || camGame == null) return;
+\t\tif (curStep == southWhiteEffectLastStep) return;
+\t\tsouthWhiteEffectLastStep = curStep;
+
+\t\t// Port the original white effect.lua camera-angle and movement keys.
+\t\tswitch (curStep)
+\t\t{
+\t\t\tcase 112: tweenSouthWhiteEffectAngle(60, 2, FlxEase.linear);
+\t\t\tcase 128: tweenSouthWhiteEffectAngle(0, 0.01, FlxEase.linear);
+\t\t\tcase 506: tweenSouthWhiteEffectAngle(60, 2, FlxEase.linear);
+\t\t\tcase 512: tweenSouthWhiteEffectAngle(0, 0.01, FlxEase.linear);
+\t\t\tcase 536 | 656: tweenSouthWhiteEffectAngle(7, 0.5, FlxEase.linear);
+\t\t\tcase 833: tweenSouthWhiteEffectAngle(20, 7, FlxEase.linear);
+\t\t\tcase 856: tweenSouthWhiteEffectAngle(0, 0.7, FlxEase.linear);
+\t\t\tcase 933: tweenSouthWhiteEffectAngle(0, 0.0001, FlxEase.linear);
+\t\t\tcase 1300: tweenSouthWhiteEffectAngle(10, 0.002, FlxEase.linear);
+\t\t\tcase 1391: tweenSouthWhiteEffectAngle(10, 0.7, FlxEase.linear);
+\t\t\tcase 1480: tweenSouthWhiteEffectAngle(-20, 0.6, FlxEase.linear);
+\t\t\tcase 1622: tweenSouthWhiteEffectAngle(0, 0.002, FlxEase.linear);
+\t\t\tcase 4020: tweenSouthWhiteEffectAngle(5, 0.5, FlxEase.linear);
+\t\t\tcase 4180: tweenSouthWhiteEffectAngle(0, 2, FlxEase.linear);
+\t\t\tcase 5360: tweenSouthWhiteEffectAngle(0, 0.6, FlxEase.expoInOut);
+\t\t\tcase 10520: tweenSouthWhiteEffectAngle(0, 0.001, FlxEase.expoInOut);
+\t\t\tcase 11260: tweenSouthWhiteEffectAngle(5, 0.3, FlxEase.linear);
+\t\t\tcase 138700: tweenSouthWhiteEffectAngle(5, 0.6, FlxEase.linear);
+\t\t\tcase 152100: tweenSouthWhiteEffectAngle(-15, 0.002, FlxEase.linear);
+\t\t\tcase 24650: tweenSouthWhiteEffectAngle(0, 5, FlxEase.expoInOut);
+\t\t\tcase 66000: tweenSouthWhiteEffectAngle(10, 0.01, FlxEase.linear);
+\t\t}
+
+\t\tvar fogBlack:FlxSprite = southAnimatedObjects == null ? null : southAnimatedObjects.get('fogblack1');
+\t\tif (curStep == 502) tweenSouthEffectSpriteX(fogBlack, 1600, 0.9, FlxEase.cubeOut);
+\t\tif (curStep == 1615) tweenSouthEffectSpriteX(dad, -550, 1, FlxEase.cubeOut);
+\t\tif (curStep == 1624) tweenSouthEffectSpriteX(gf, 990, 1, FlxEase.cubeOut);
+\t\tif (curStep == 3676)
+\t\t{
+\t\t\ttweenSouthEffectSpriteX(boyfriend, 3000, 2, FlxEase.cubeOut);
+\t\t\ttweenSouthEffectSpriteX(southCraigCharacter, 3050, 2, FlxEase.cubeOut);
+\t\t}
+\t\tif (curStep == 12800)
+\t\t{
+\t\t\ttweenSouthEffectSpriteX(boyfriend, 700, 6, FlxEase.cubeOut);
+\t\t\ttweenSouthEffectSpriteX(dad, 600, 6, FlxEase.cubeOut);
+\t\t}
+\t\tif (curStep == 14600)
+\t\t{
+\t\t\ttweenSouthEffectSpriteX(dad, -220, 16, FlxEase.cubeOut);
+\t\t\ttweenSouthEffectSpriteX(boyfriend, 40, 16, FlxEase.cubeOut);
+\t\t}
+\t\tif (curStep == 15410)
+\t\t{
+\t\t\ttweenSouthEffectSpriteX(boyfriend, 800, 16, FlxEase.cubeOut);
+\t\t\ttweenSouthEffectSpriteX(dad, 540, 16, FlxEase.cubeOut);
+\t\t}
+\t\tif (curStep == 16480) tweenSouthEffectSpriteX(dad, -100, 1, FlxEase.cubeOut);
+\t\tif (curStep == 16710) tweenSouthEffectSpriteX(dad, -620, 1, FlxEase.cubeOut);
+\t\tif (curStep == 40000) tweenSouthEffectSpriteX(gf, 500, 3, FlxEase.cubeOut);
 \t}
 
 \tfunction initializeSouthSmoothCameraState():Void
@@ -3440,7 +3546,7 @@ function updateSouthClydeVisibility():Void
             raise RuntimeError("Could not locate the onUpdatePost point for the Bloodbath camera controller.")
         source = source.replace(
             camera_update_marker,
-            "\t\tupdateSouthScriptedCameraFollow();\n" + camera_update_marker,
+            "\t\tupdateSouthScriptedCameraFollow();\n\t\tupdateSouthWhiteEffectTimeline();\n" + camera_update_marker,
             1,
         )
     if "updateSouthSmoothCameraPost(elapsed);" not in source:
@@ -5520,7 +5626,7 @@ def patch_south_runtime_shaders(engine: Path) -> None:
         )
 
     opponent_note_marker = "\tfunction opponentNoteHit(note:Note):Void\n\t{"
-    opponent_note_code = opponent_note_marker + "\n\t\t#if !flash\n\t\tif (curStage == 'south' && note != null) applySouthGlitchNote(note);\n\t\t#end"
+    opponent_note_code = opponent_note_marker + "\n\t\t#if !flash\n\t\tif (curStage == 'south' && note != null) applySouthGlitchNote(note);\n\t\tif (curStage == 'south' && camGame != null && camHUD != null && ((boyfriend != null && boyfriend.curCharacter == 'tweek a') || (dad != null && dad.curCharacter == '2023-2'))) { camGame.shake(0.007, 0.1); camHUD.shake(0.003, 0.1); }\n\t\t#end"
     if "applySouthGlitchNote(note);" not in source:
         if source.count(opponent_note_marker) != 1:
             raise RuntimeError("Could not locate PlayState.opponentNoteHit() for the South glitch-note shader hook.")
